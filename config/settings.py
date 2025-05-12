@@ -29,6 +29,7 @@ DEBUG = True
 ALLOWED_HOSTS = []
 
 
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -38,6 +39,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    'debug_toolbar',
 
     'menu',
 ]
@@ -50,6 +53,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+
+    'debug_toolbar.middleware.DebugToolbarMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -57,7 +62,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [str(BASE_DIR.joinpath('templates'))],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -71,16 +76,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.sqlite3',
-#         'NAME': BASE_DIR / 'db.sqlite3',
-#     }
-# }
 
 
 # Password validation
@@ -125,14 +122,20 @@ STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
+INTERNAL_IPS = ['127.0.0.1', ]
+import socket
+
+# tricks to have debug toolbar when developing with docker
+ip = socket.gethostbyname(socket.gethostname())
+INTERNAL_IPS += [ip[:-1] + '1']
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.mysql',  # استفاده از MySQL
-        'NAME': os.environ.get('MYSQL_DATABASE', 'restaurant_db'),  # نام پایگاه داده
-        'USER': 'root',  # نام کاربری
-        'PASSWORD': os.environ.get('MYSQL_ROOT_PASSWORD', 'root'),  # رمز عبور
-        'HOST': 'db',  # نام سرویس پایگاه داده در docker-compose
-        'PORT': '3306',  # پورت پایگاه داده
+        'ENGINE': 'django.db.backends.mysql',  
+        'NAME': 'restaurant',  
+        'USER': 'root',  
+        'PASSWORD': 'Mypassword1',  
+        'HOST': 'db',
+        'PORT': '3306',
     }
 }
