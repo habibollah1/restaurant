@@ -1,3 +1,78 @@
 from django.contrib import admin
+from django.db.models import Count
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.http import urlencode
 
-# Register your models here.
+from .models import Cart, CartItem, Category, Coupen, Customer,Comment, Food, Order, OrderItem
+
+
+@admin.register(Food)
+class FoodAdmin(admin.ModelAdmin):
+    list_display = ['id', 'category', 'name', 'short_description', 'price', 'final_price','num_of_comments', 'datetime_created']
+    list_filter = ['datetime_created', 'price' ]
+    search_fields = ['name', 'category__name']
+    list_editable = ['price', 'final_price']
+    list_select_related = ['category']
+    prepopulated_fields = {'slug': ['name']}
+
+    def short_description(self, obj):
+        if len(obj.description) > 50:
+            return obj.description[:50]
+        return obj.description
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related(
+            'comments'
+            ).annotate(comments_count=Count('comments'))
+    
+
+    @admin.display(description='# comments', ordering='comments_count')
+    def num_of_comments(self, food):
+        url = (
+                reverse('admin:menu_comment_changelist')
+                + '?'
+                + urlencode({
+            'food__id': food.id,
+        })
+        )
+        return format_html('<a href="{}">{}</a>', url, food.comments_count)
+
+    
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = ['id', 'name', 'description', 'slug', 'featured']
+
+
+@admin.register(Coupen)
+class CoupenAdmin(admin.ModelAdmin):
+    list_display = ['id', 'code', 'discount', 'discount_type', 'active']
+
+
+@admin.register(Customer)
+class CustomerAdmin(admin.ModelAdmin):
+    list_display = ['first_name', 'last_name', 'phone_number', 'address']
+
+@admin.register(Comment)
+class CommentAdmin(admin.ModelAdmin):
+    list_display = ['id', 'food', 'name', 'body', 'status', 'to', 'datetime_created']
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = ['id', 'customer', 'datetime_created', 'status']
+
+
+@admin.register(OrderItem)
+class OrderItemAdmin(admin.ModelAdmin):
+    list_display = ['id', 'order', 'food', 'quantity', 'price', 'coupen']
+
+
+@admin.register(Cart)
+class CartAdmin(admin.ModelAdmin):
+    list_display = ['id', 'created_at']
+
+@admin.register(CartItem)
+class CArtItemAdmin(admin.ModelAdmin):
+    list_display = ['id', 'cart', 'food', 'quantity']
