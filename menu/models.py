@@ -60,6 +60,9 @@ class Comment(models.Model):
     to = models.ForeignKey('self', on_delete=models.SET_NULL, related_name='replies', blank=True, null=True)
     datetime_created = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self):
+        return self.name
+
 
 class Order(models.Model):
     STATUS_ORDER_PAID = 'p'
