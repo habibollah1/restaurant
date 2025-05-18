@@ -1,4 +1,5 @@
-from django.db import models
+import random
+from django.db import models, IntegrityError
 
 
 class Category(models.Model):
@@ -27,11 +28,33 @@ class Food(models.Model):
         return self.name
     
 
-class Coupen(models.Model):
-    code = models.CharField(max_length=100, unique=True)
+class Coupon(models.Model):
+    code = models.CharField(max_length=100, db_index=True, unique=True)
     discount = models.DecimalField(max_digits=20, decimal_places=2)
-    discount_type = models.CharField(max_length=100) # percent or amount
+    discount_type = models.CharField(max_length=100)  # percent or amount
+    expiration_date = models.DateTimeField()  
+    minimum_purchase = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    usage_count = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
+
+    def generate_code(self):
+        return ''.join(random.choice('0123456789ABCDEFGHIJKLMNPQRSTUVWXZ') for _ in range(10))
+
+    def save(self, *args, **kwargs):
+        """ Generate a unique code on first save """
+        if not self.pk:  # Only generate code if this is a new instance
+            while True:
+                self.code = self.generate_code()
+                try:
+                    super(Coupon, self).save(*args, **kwargs)
+                    break  # Exit loop if save is successful
+                except IntegrityError:
+                    continue  # Retry if code is not unique
+        else:
+            super(Coupon, self).save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Coupon {self.code}: {self.discount} {self.discount_type}"
 
 
 class Customer(models.Model):
@@ -86,7 +109,7 @@ class OrderItem(models.Model):
     food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='foods')
     quantity = models.PositiveSmallIntegerField()
     price = models.DecimalField(max_digits=20, decimal_places=2)
-    coupen = models.ForeignKey(Coupen, on_delete=models.SET_NULL, blank=True, null=True)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, blank=True, null=True)
 
     class Meta:
         unique_together = [['order', 'food']]

@@ -1,5 +1,4 @@
 from django.urls import path
-# from rest_framework import routers
 from rest_framework_nested import routers
 
 from . import views
@@ -8,7 +7,7 @@ router = routers.DefaultRouter()
 
 router.register('foods', views.FoodViewSet, basename='food')
 router.register('categories', views.CategoryViewSet, basename='category')
-router.register('coupens', views.CoupenViewSet, basename='coupen')
+router.register('coupons', views.CouponViewSet, basename='coupon')
 router.register('customers', views.CustomerViewSet, basename='customer')
 
 

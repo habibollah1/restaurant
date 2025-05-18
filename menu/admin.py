@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.http import urlencode
 
-from .models import Cart, CartItem, Category, Coupen, Customer,Comment, Food, Order, OrderItem
+from .models import Cart, CartItem, Category, Coupon, Customer,Comment, Food, Order, OrderItem
 
 
 @admin.register(Food)
@@ -45,8 +45,8 @@ class CategoryAdmin(admin.ModelAdmin):
     list_display = ['id', 'name', 'description', 'slug', 'featured']
 
 
-@admin.register(Coupen)
-class CoupenAdmin(admin.ModelAdmin):
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
     list_display = ['id', 'code', 'discount', 'discount_type', 'active']
 
 
@@ -66,7 +66,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ['id', 'order', 'food', 'quantity', 'price', 'coupen']
+    list_display = ['id', 'order', 'food', 'quantity', 'price', 'coupon']
 
 
 @admin.register(Cart)
