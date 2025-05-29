@@ -1,3 +1,4 @@
+from functools import cached_property
 from rest_framework import serializers
 from django.utils.text import slugify
 
@@ -7,25 +8,41 @@ from .models import Category, Coupon, Customer, Food, Comment
 class CouponSerializer(serializers.ModelSerializer):
     class Meta:
         model = Coupon
-        fields = ['id', 'code', 'discount', 'discount_type', 'active']
+        fields = [  
+        'id',
+        'code',
+        'discount', 
+        'discount_type', 
+        'expiration_date', 
+        'minimum_purchase',
+        'active'
+    ]
 
 
 
 class CategorySerializer(serializers.ModelSerializer):
-    num_of_foods = serializers.SerializerMethodField()
+    foods_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'description', 'featured', 'num_of_foods']
-
-    def get_num_of_foods(self, category):
-        return category.foods.count()    
+        fields = ['id', 'name', 'description', 'featured', 'foods_count']
 
 
-class FoodSerializer(serializers.ModelSerializer):
+
+class BaseFoodSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    short_description = serializers.SerializerMethodField()
+
     class Meta:
         model = Food
-        fields = ['category', 'id', 'name', 'description', 'price', 'final_price']
+        fields = [
+        'category_name',
+        'id', 
+        'name', 
+        'short_description', 
+        'price', 
+        'final_price',
+    ]
 
 
     def create(self, validated_data):
@@ -39,6 +56,40 @@ class FoodSerializer(serializers.ModelSerializer):
             instance.name = validated_data['name']
             instance.slug = slugify(validated_data['name'])
         return super().update(instance, validated_data)
+    
+    def get_short_description(self, obj):
+        if len(obj.description) > 100:
+            return obj.description[:100] + '...'
+        return obj.description
+
+class FoodListSerializer(BaseFoodSerializer):
+    pass
+
+
+class FoodCommentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Comment
+        fields = ['id', 'name', 'body', 'datetime_created']
+
+
+class FoodDetailSerializer(BaseFoodSerializer):
+    category = CategorySerializer(read_only=True) 
+    comments = FoodCommentSerializer(many=True, read_only=True)
+    related_foods = FoodListSerializer(many=True, read_only=True)
+    description= serializers.CharField()
+
+    class Meta(BaseFoodSerializer.Meta):
+        model = Food
+        fields = BaseFoodSerializer.Meta.fields + [
+            'category',
+            'description', 
+            'comments', 
+            'related_foods', 
+            'datetime_created', 
+            'datetime_modified',
+        ]
+        fields.remove('short_description')
+        fields.remove('category_name')   
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -51,9 +102,9 @@ class CommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Comment
         fields = ['id', 'food', 'name', 'body', 'status', 'to', 'datetime_created']
+        read_only_fields = ['status', 'datetime_created']
         
 
     def create(self, validated_data):
-        food_pk = self.context['food_pk']
-        return Comment.objects.create(food_pk=food_pk, **validated_data)
+        return Comment.objects.create(food_id=self.context['food_pk'], **validated_data)
     

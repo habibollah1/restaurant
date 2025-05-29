@@ -7,6 +7,13 @@ from django.utils.http import urlencode
 from .models import Cart, CartItem, Category, Coupon, Customer,Comment, Food, Order, OrderItem
 
 
+class CommentInline(admin.TabularInline):
+    model = Comment
+    fields = ['id', 'food', 'name', 'body', 'status', 'to']
+    extra = 1
+
+
+
 @admin.register(Food)
 class FoodAdmin(admin.ModelAdmin):
     list_display = ['id', 'category', 'name', 'short_description', 'price', 'final_price','num_of_comments', 'datetime_created']
@@ -15,6 +22,7 @@ class FoodAdmin(admin.ModelAdmin):
     list_editable = ['price', 'final_price']
     list_select_related = ['category']
     prepopulated_fields = {'slug': ['name']}
+    inlines = [CommentInline]
 
     def short_description(self, obj):
         if len(obj.description) > 50:
@@ -57,6 +65,9 @@ class CustomerAdmin(admin.ModelAdmin):
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
     list_display = ['id', 'food', 'name', 'body', 'status', 'to', 'datetime_created']
+    list_editable = ['status']
+    list_per_page = 10
+    autocomplete_fields = ['food']
 
 
 @admin.register(Order)
