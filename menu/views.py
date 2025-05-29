@@ -5,6 +5,7 @@ from django.db.models import Prefetch, Count, Q
 
 from .models import Coupon, Customer, Food, Category, Comment
 from .serializers import FoodDetailSerializer, FoodListSerializer, CategorySerializer, CouponSerializer, CustomerSerializer, CommentSerializer
+from .paginations import DefaultPaginations
     
 
 class FoodViewSet(ModelViewSet):
@@ -16,6 +17,7 @@ class FoodViewSet(ModelViewSet):
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['category', 'price']
     search_fields = ['name', 'category__name']
+    pagination_class = DefaultPaginations
 
 
     def get_serializer_class(self):
