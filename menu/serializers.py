@@ -102,19 +102,60 @@ class CommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Comment
         fields = ['id', 'food', 'name', 'body', 'status', 'to', 'datetime_created']
-        read_only_fields = ['status', 'datetime_created']
+        read_only_fields = ['status', 'datetime_created', 'food']
         
 
     def create(self, validated_data):
         return Comment.objects.create(food_id=self.context['food_pk'], **validated_data)
     
 
+class UpdateCartItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CartItem
+        fields = ['quantity']
+
+
+class AddCartItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CartItem
+        fields = ['id', 'food', 'quantity']
+
+
+    def create(self, validated_data):
+        cart_id = self.context['cart_pk']
+
+        food = validated_data.get('food') 
+        quantity = validated_data.get('quantity')
+        
+
+        try:
+            cart_item = CartItem.objects.get(cart_id=cart_id, food_id=food.id)
+            cart_item.quantity += quantity
+            cart_item.save()
+        except CartItem.DoesNotExist:
+            cart_item = CartItem.objects.create(cart_id=cart_id, **validated_data)
+
+        self.instance = cart_item
+        return cart_item
+      
+
+class CartFoodSerializer(serializers.ModelSerializer):
+    class Meta: 
+        model = Food
+        fields = ['id', 'name', 'final_price']
+
+
 class CartItemSerializer(serializers.ModelSerializer):
+    food = CartFoodSerializer()
+    item_total = serializers.SerializerMethodField()
     
     class Meta:
         model = CartItem
-        fields = ['id', 'cart', 'food', 'quantity']
+        fields = ['id', 'food', 'quantity', 'item_total']
         read_only_fields = ['cart']
+
+    def get_item_total(self, obj):
+        return obj.quantity * obj.food.final_price
 
 
 class CartSerializer(serializers.ModelSerializer):
@@ -127,7 +168,5 @@ class CartSerializer(serializers.ModelSerializer):
 
     def get_total_price(self, cart):
         return sum([item.quantity * item.food.final_price for item in cart.items.all()])
-
-
-
-        
+    
+    

@@ -8,8 +8,8 @@ from rest_framework import status, mixins
 from rest_framework.viewsets import GenericViewSet
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem
-from .serializers import CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
-    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer
+from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
+    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, UpdateCartItemSerializer
 from .paginations import DefaultPaginations
     
 
@@ -72,9 +72,23 @@ class CartViewSet(mixins.CreateModelMixin,
                 ):
     queryset = Cart.objects.prefetch_related('items__food')
     serializer_class = CartSerializer
-
+    
 
 class CartItemViewSet(ModelViewSet):
-    queryset = CartItem.objects.all()
-    serializer_class = CartItemSerializer
+    http_method_names = ['get', 'post', 'patch', 'delete']
+
+    def get_queryset(self):
+        cart_pk = self.kwargs['cart_pk']
+        queryset = CartItem.objects.filter(cart_id=cart_pk).prefetch_related('food').all()
+        return queryset
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return AddCartItemSerializer
+        elif self.request.method in 'PATCH':
+            return UpdateCartItemSerializer
+        return CartItemSerializer
+    
+    def get_serializer_context(self):
+        return {'cart_pk': self.kwargs['cart_pk']}
     
