@@ -1,10 +1,15 @@
 from rest_framework.viewsets import ModelViewSet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
-from django.db.models import Prefetch, Count, Q
+from django.db.models import Prefetch, Count
+from django.shortcuts import get_object_or_404
+from rest_framework.response import Response
+from rest_framework import status, mixins
+from rest_framework.viewsets import GenericViewSet
 
-from .models import Coupon, Customer, Food, Category, Comment
-from .serializers import FoodDetailSerializer, FoodListSerializer, CategorySerializer, CouponSerializer, CustomerSerializer, CommentSerializer
+from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem
+from .serializers import CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
+    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer
 from .paginations import DefaultPaginations
     
 
@@ -30,6 +35,14 @@ class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.annotate(foods_count=Count('foods'))
     serializer_class = CategorySerializer
 
+    def destroy(self, request, pk):
+        category = get_object_or_404(Category.objects.prefetch_related('foods'), pk=pk)
+        if category.foods.count() > 0:
+            return Response({'error': 'there is some foods including this category. please remove them first'},
+                            status=status.HTTP_405_METHOD_NOT_ALLOWED)
+        category.delete()
+        return Response()
+    
 
 class CouponViewSet(ModelViewSet):
     queryset = Coupon.objects.all()
@@ -50,4 +63,18 @@ class CommentViewSet(ModelViewSet):
 
     def get_serializer_context(self):
         return {'food_pk': self.kwargs['food_pk']}
+    
+
+class CartViewSet(mixins.CreateModelMixin,
+                mixins.RetrieveModelMixin,
+                mixins.DestroyModelMixin,
+                GenericViewSet,
+                ):
+    queryset = Cart.objects.prefetch_related('items__food')
+    serializer_class = CartSerializer
+
+
+class CartItemViewSet(ModelViewSet):
+    queryset = CartItem.objects.all()
+    serializer_class = CartItemSerializer
     

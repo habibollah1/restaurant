@@ -2,7 +2,7 @@ from functools import cached_property
 from rest_framework import serializers
 from django.utils.text import slugify
 
-from .models import Category, Coupon, Customer, Food, Comment
+from .models import Cart, CartItem, Category, Coupon, Customer, Food, Comment
 
 
 class CouponSerializer(serializers.ModelSerializer):
@@ -108,3 +108,26 @@ class CommentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         return Comment.objects.create(food_id=self.context['food_pk'], **validated_data)
     
+
+class CartItemSerializer(serializers.ModelSerializer):
+    
+    class Meta:
+        model = CartItem
+        fields = ['id', 'cart', 'food', 'quantity']
+        read_only_fields = ['cart']
+
+
+class CartSerializer(serializers.ModelSerializer):
+    items = CartItemSerializer(many=True, read_only=True)
+    total_price = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Cart
+        fields = ['id', 'created_at', 'items', 'total_price']
+
+    def get_total_price(self, cart):
+        return sum([item.quantity * item.food.final_price for item in cart.items.all()])
+
+
+
+        

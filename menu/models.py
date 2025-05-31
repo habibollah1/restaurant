@@ -1,5 +1,6 @@
 import random
 from django.db import models, IntegrityError
+from uuid import uuid4
 
 
 class Category(models.Model):
@@ -114,7 +115,9 @@ class OrderItem(models.Model):
     class Meta:
         unique_together = [['order', 'food']]
 
+
 class Cart(models.Model):
+    id =  models.UUIDField(primary_key=True, default=uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
 
