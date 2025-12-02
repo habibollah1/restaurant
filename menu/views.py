@@ -41,8 +41,8 @@ class CategoryViewSet(ModelViewSet):
             return Response({'error': 'there is some foods including this category. please remove them first'},
                             status=status.HTTP_405_METHOD_NOT_ALLOWED)
         category.delete()
-        return Response()
-    
+        return Response(status=status.HTTP_204_NO_CONTENT)
+     
 
 class CouponViewSet(ModelViewSet):
     queryset = Coupon.objects.all()
@@ -56,14 +56,24 @@ class CustomerViewSet(ModelViewSet):
 
 class CommentViewSet(ModelViewSet):
     serializer_class = CommentSerializer
-
-    def get_queryset(self):
-        food_pk = self.kwargs['food_pk']
-        return Comment.objects.filter(status='a',food_id=food_pk).select_related('to', 'food')
-
-    def get_serializer_context(self):
-        return {'food_pk': self.kwargs['food_pk']}
     
+    def get_queryset(self):
+        food_pk = self.kwargs.get('food_pk')
+
+        return Comment.objects.filter(
+            food_id=food_pk, 
+            status=Comment.COMMENT_STATUS_APPROVED,
+            to__isnull=True
+        ).prefetch_related(
+            Prefetch('replies',
+                    queryset=Comment.objects.filter(
+                    status=Comment.COMMENT_STATUS_APPROVED).prefetch_related('replies')))
+        
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['food_pk'] = self.kwargs.get('food_pk')
+        return context
+
 
 class CartViewSet(mixins.CreateModelMixin,
                 mixins.RetrieveModelMixin,
@@ -85,7 +95,7 @@ class CartItemViewSet(ModelViewSet):
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return AddCartItemSerializer
-        elif self.request.method in 'PATCH':
+        elif self.request.method == 'PATCH':
             return UpdateCartItemSerializer
         return CartItemSerializer
     
