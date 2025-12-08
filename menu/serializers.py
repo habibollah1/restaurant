@@ -95,7 +95,7 @@ class FoodDetailSerializer(BaseFoodSerializer):
 class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
-        fields = ['id', 'first_name', 'last_name', 'phone_number', 'address', 'coordinates']
+        fields = ['id', 'user', 'address', 'coordinates']
 
 
 class RecursiveCommentSerializer(serializers.ModelSerializer):

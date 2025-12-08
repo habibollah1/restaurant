@@ -1,6 +1,7 @@
 import random
 from django.db import models, IntegrityError
 from uuid import uuid4
+from django.conf import settings
 
 
 class Category(models.Model):
@@ -59,9 +60,7 @@ class Coupon(models.Model):
 
 
 class Customer(models.Model):
-    first_name = models.CharField(max_length=100)
-    last_name = models.CharField(max_length=100)
-    phone_number = models.CharField(max_length=100)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     address = models.CharField(max_length=100)
     coordinates = models.CharField(max_length=100, blank=True, null=True)
 

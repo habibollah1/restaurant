@@ -60,7 +60,18 @@ class CouponAdmin(admin.ModelAdmin):
 
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
-    list_display = ['first_name', 'last_name', 'phone_number', 'address']
+    list_display = ['first_name', 'last_name', 'email', 'address']
+
+    def first_name(self, customer):
+        return customer.user.first_name
+    
+    def last_name(self, customer):
+        return customer.user.last_name
+    
+    def email(self, customer):
+        return customer.user.email
+    
+
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):

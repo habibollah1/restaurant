@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'django_filters',
 
     'menu',
+    'core',
 ]
 
 MIDDLEWARE = [
@@ -141,3 +142,5 @@ DATABASES = {
         'PORT': '3306',
     }
 }
+
+AUTH_USER_MODEL = 'core.CustomUser'
