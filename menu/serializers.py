@@ -96,6 +96,7 @@ class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
         fields = ['id', 'user', 'address', 'coordinates']
+        read_only_fields = ['user']
 
 
 class RecursiveCommentSerializer(serializers.ModelSerializer):
