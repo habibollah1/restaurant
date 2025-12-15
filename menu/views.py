@@ -1,18 +1,20 @@
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, GenericViewSet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.db.models import Prefetch, Count
 from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status, mixins
-from rest_framework.viewsets import GenericViewSet
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 
-from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem
+
+from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
-    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, UpdateCartItemSerializer
+    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
+        OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer
 from .paginations import DefaultPaginations
+# from .permissions import IsCartOwner
     
 
 class FoodViewSet(ModelViewSet):
@@ -103,9 +105,14 @@ class CartViewSet(mixins.CreateModelMixin,
 class CartItemViewSet(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete']
 
+    permission_classes = [IsAuthenticated]
+
     def get_queryset(self):
         cart_pk = self.kwargs['cart_pk']
-        queryset = CartItem.objects.filter(cart_id=cart_pk).prefetch_related('food').all()
+
+        queryset = CartItem.objects.filter(cart_id=cart_pk
+                                           ).prefetch_related('food'
+                                           ).select_related('cart').all()
         return queryset
 
     def get_serializer_class(self):
@@ -118,3 +125,52 @@ class CartItemViewSet(ModelViewSet):
     def get_serializer_context(self):
         return {'cart_pk': self.kwargs['cart_pk']}
     
+
+class OrderViewset(ModelViewSet):
+    http_method_names = ['get', 'post', 'patch', 'delete', 'options', 'head']
+
+    def get_permissions(self):
+        if self.request.method in ['PATCH', 'DELETE']:
+            return [IsAdminUser()]
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        queryset = Order.objects.prefetch_related(
+            Prefetch(
+                'items',
+                OrderItem.objects.select_related('food'),
+            )
+        ).select_related('customer__user').all()
+        
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(customer__user_id=self.request.user.id)
+    
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return OrderCreateSerializer
+        
+        if self.request.method == 'PATCH':
+            return UpdateOrderSerializer
+
+        if self.request.user.is_staff:
+            return OrderForAdminSerializer
+        return OrderSerializer
+    
+    def get_serializer_context(self):
+        return {'user_id': self.request.user.id}
+
+    def create(self, request, *args, **kwargs):
+        create_order_serializer = OrderCreateSerializer(data=request.data,
+                                    context={'user_id': self.request.user.id})
+        create_order_serializer.is_valid(raise_exception=True)
+        created_order = create_order_serializer.save()
+
+        serializer = OrderSerializer(created_order)
+        return Response(serializer.data)
+
+
+class OrderItemViewset(ModelViewSet): 
+    queryset = OrderItem.objects.all()
+    serializer_class = OrderItemSerializer
+

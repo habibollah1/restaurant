@@ -1,8 +1,9 @@
 from functools import cached_property
 from rest_framework import serializers
 from django.utils.text import slugify
+from django.db import transaction
 
-from .models import Cart, CartItem, Category, Coupon, Customer, Food, Comment
+from .models import Cart, CartItem, Category, Coupon, Customer, Food, Comment, Order, OrderItem
 
 
 class CouponSerializer(serializers.ModelSerializer):
@@ -136,14 +137,12 @@ class AddCartItemSerializer(serializers.ModelSerializer):
         model = CartItem
         fields = ['id', 'food', 'quantity']
 
-
     def create(self, validated_data):
         cart_id = self.context['cart_pk']
 
         food = validated_data.get('food') 
         quantity = validated_data.get('quantity')
         
-
         try:
             cart_item = CartItem.objects.get(cart_id=cart_id, food_id=food.id)
             cart_item.quantity += quantity
@@ -185,4 +184,89 @@ class CartSerializer(serializers.ModelSerializer):
     def get_total_price(self, cart):
         return sum([item.quantity * item.food.final_price for item in cart.items.all()])
     
+
+class OrderFoodItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Food
+        fields = ['name', 'price']
+
+
+class UpdateOrderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Order
+        fields = ['status']
+        
+
+class OrderItemSerializer(serializers.ModelSerializer):
+    food = OrderFoodItemSerializer()
+
+    class Meta:
+        model = OrderItem
+        fields = ['id', 'food', 'quantity', 'price']
+
+
+class OrderCustomerSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(max_length=100, source='user.first_name')
+    last_name = serializers.CharField(max_length=100, source='user.last_name')
+    email = serializers.EmailField(source='user.email')
+    class Meta:
+        model = Customer
+        fields = ['first_name', 'last_name', 'email',]
+
+
+class OrderForAdminSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(read_only=True, many=True)
+    customer = OrderCustomerSerializer()
+
+    class Meta:
+        model = Customer
+        fields = ['customer','items']
+
+        
+class OrderSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(read_only=True, many=True)
     
+    class Meta:
+        model = Order
+        fields = ['id', 'status', 'items']
+
+
+class OrderCreateSerializer(serializers.Serializer):
+    cart_id = serializers.UUIDField()
+        
+    def validate_cart_id(self, cart_id):
+        if not Cart.objects.filter(id=cart_id).exists():
+            raise serializers.ValidationError('There are no items in the cart')
+        
+        if CartItem.objects.filter(cart_id=cart_id).count() == 0:
+            raise serializers.ValidationError('Your cart is empty. Please add some food to it first!')
+
+        return cart_id
+    
+    def save(self, **kwargs):
+        with transaction.atomic():
+            cart_id = self.validated_data['cart_id']
+            user_id = self.context['user_id']
+            customer = Customer.objects.get(user_id=user_id)
+
+            order = Order()
+            order.customer = customer
+            order.save()
+
+            cart_items = CartItem.objects.select_related('food').filter(cart_id=cart_id)
+
+            order_items = [
+                OrderItem(
+                    order=order,
+                    food_id=cart_item.food_id,
+                    quantity=cart_item.quantity,
+                    price=cart_item.food.price,
+                ) for cart_item in cart_items
+            ]
+
+            OrderItem.objects.bulk_create(order_items)
+
+            Cart.objects.get(id=cart_id).delete()
+
+            return order
+
