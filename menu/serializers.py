@@ -1,4 +1,4 @@
-from functools import cached_property
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from django.utils.text import slugify
 from django.db import transaction
@@ -20,7 +20,6 @@ class CouponSerializer(serializers.ModelSerializer):
     ]
 
 
-
 class CategorySerializer(serializers.ModelSerializer):
     foods_count = serializers.IntegerField(read_only=True)
 
@@ -29,18 +28,20 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'description', 'featured', 'foods_count']
 
 
-
 class BaseFoodSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True)
-    short_description = serializers.SerializerMethodField()
+    category = serializers.PrimaryKeyRelatedField(
+        queryset=Category.objects.all(),
+    )
 
     class Meta:
         model = Food
         fields = [
         'category_name',
+        'category',
         'id', 
         'name', 
-        'short_description', 
+        'description',
         'price', 
         'final_price',
     ]
@@ -57,11 +58,14 @@ class BaseFoodSerializer(serializers.ModelSerializer):
             instance.name = validated_data['name']
             instance.slug = slugify(validated_data['name'])
         return super().update(instance, validated_data)
-    
-    def get_short_description(self, obj):
-        if len(obj.description) > 100:
-            return obj.description[:100] + '...'
-        return obj.description
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        desc = data.get('description')
+        if desc and len(desc) > 100:
+            data['description'] = desc[:100] + '...'
+        return data
+
 
 class FoodListSerializer(BaseFoodSerializer):
     pass
@@ -89,7 +93,6 @@ class FoodDetailSerializer(BaseFoodSerializer):
             'datetime_created', 
             'datetime_modified',
         ]
-        fields.remove('short_description')
         fields.remove('category_name')   
 
 
@@ -166,12 +169,12 @@ class CartItemSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = CartItem
-        fields = ['id', 'food', 'quantity', 'item_total']
+        fields = ['id', 'food', 'quantity', 'item_total',]
         read_only_fields = ['cart']
 
-    def get_item_total(self, obj):
-        return obj.quantity * obj.food.final_price
-
+    def get_item_total(self, cart_item):
+        return cart_item.quantity * cart_item.food.final_price
+    
 
 class CartSerializer(serializers.ModelSerializer):
     items = CartItemSerializer(many=True, read_only=True)
@@ -219,54 +222,67 @@ class OrderForAdminSerializer(serializers.ModelSerializer):
     customer = OrderCustomerSerializer()
 
     class Meta:
-        model = Customer
+        model = Order
         fields = ['customer','items']
 
         
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(read_only=True, many=True)
+    total_price = serializers.SerializerMethodField()
     
     class Meta:
         model = Order
-        fields = ['id', 'status', 'items']
+        fields = ['id', 'items', 'total_price']
+
+    def get_total_price(self, orders):
+        return sum([order.quantity * order.price for order in orders.items.all()])
 
 
 class OrderCreateSerializer(serializers.Serializer):
     cart_id = serializers.UUIDField()
         
     def validate_cart_id(self, cart_id):
-        if not Cart.objects.filter(id=cart_id).exists():
-            raise serializers.ValidationError('There are no items in the cart')
+
+        request = self.context.get('request')
+        if not request:
+            raise serializers.ValidationError('Request context is missing')
+        
+        if not Cart.objects.filter(id=cart_id, customer__user=request.user, is_active=True
+            ).exists():
+            raise serializers.ValidationError('The cart is not valid')
         
         if CartItem.objects.filter(cart_id=cart_id).count() == 0:
             raise serializers.ValidationError('Your cart is empty. Please add some food to it first!')
-
+        
         return cart_id
-    
+
     def save(self, **kwargs):
         with transaction.atomic():
             cart_id = self.validated_data['cart_id']
-            user_id = self.context['user_id']
-            customer = Customer.objects.get(user_id=user_id)
-
-            order = Order()
-            order.customer = customer
-            order.save()
-
-            cart_items = CartItem.objects.select_related('food').filter(cart_id=cart_id)
-
+            request = self.context.get('request')
+            
+            cart = Cart.objects.select_related('customer').get(
+                id=cart_id,
+                customer__user=request.user,
+                is_active=True
+            )
+            
+            order = Order.objects.create(customer=cart.customer)
+    
+            cart_items = CartItem.objects.select_related('food').filter(cart=cart)
             order_items = [
                 OrderItem(
                     order=order,
-                    food_id=cart_item.food_id,
+                    food=cart_item.food,
                     quantity=cart_item.quantity,
                     price=cart_item.food.price,
                 ) for cart_item in cart_items
             ]
-
+            
             OrderItem.objects.bulk_create(order_items)
-
-            Cart.objects.get(id=cart_id).delete()
-
-            return order
-
+            
+            cart.is_active = False
+            cart.save()
+            
+            return order 
+        

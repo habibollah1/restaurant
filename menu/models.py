@@ -117,8 +117,14 @@ class OrderItem(models.Model):
 
 class Cart(models.Model):
     id =  models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, 
+                                 related_name='carts', blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=True)
 
+    class Meta:
+        ordering = ['-created_at']
+    
 
 class CartItem(models.Model):
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items')

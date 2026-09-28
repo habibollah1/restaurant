@@ -8,32 +8,31 @@ from rest_framework import status, mixins
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 
-
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
-        OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer
+    OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer, BaseFoodSerializer
 from .paginations import DefaultPaginations
-# from .permissions import IsCartOwner
-    
+from .permissions import IsCartOwner, IsAdminOrReadOnlyAuthenticated
+
 
 class FoodViewSet(ModelViewSet):
     queryset = Food.objects.select_related('category').prefetch_related(
         Prefetch('comments', queryset=Comment.objects.filter(status=Comment.COMMENT_STATUS_APPROVED)),
-        Prefetch('related_foods', queryset=Food.objects.select_related('category'))
-    )
-   
+        Prefetch('related_foods', queryset=Food.objects.select_related('category')))
+    
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['category', 'price']
     search_fields = ['name', 'category__name']
     pagination_class = DefaultPaginations
-
-
+    permission_classes = [IsAdminOrReadOnlyAuthenticated]
     def get_serializer_class(self):
         if self.action == 'list':
             return FoodListSerializer
+        if self.action == 'create':
+            return BaseFoodSerializer
         return FoodDetailSerializer
-
+    
 
 class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.annotate(foods_count=Count('foods'))
@@ -98,22 +97,50 @@ class CartViewSet(mixins.CreateModelMixin,
                 mixins.DestroyModelMixin,
                 GenericViewSet,
                 ):
-    queryset = Cart.objects.prefetch_related('items__food')
     serializer_class = CartSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        customer, created = Customer.objects.get_or_create(user=self.request.user)
+        return Cart.objects.filter(
+            customer=customer,
+            is_active=True
+        ).prefetch_related('items__food')
+    
+    def perform_create(self, serializer):
+        customer, created = Customer.objects.get_or_create(user=self.request.user)
+        serializer.save(customer=customer)
+    
+    @action(detail=False, methods=['GET'])
+    def current(self, request):
+        customer, created = Customer.objects.get_or_create(user=self.request.user)
+        
+        cart = Cart.objects.filter(
+            customer=customer,
+            is_active=True
+        ).prefetch_related('items__food').first()
+        
+        if not cart:
+            cart = Cart.objects.create(customer=customer, is_active=True)
+        
+        serializer = self.get_serializer(cart)
+        return Response(serializer.data)
     
 
 class CartItemViewSet(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete']
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsCartOwner]
 
     def get_queryset(self):
         cart_pk = self.kwargs['cart_pk']
 
-        queryset = CartItem.objects.filter(cart_id=cart_pk
-                                           ).prefetch_related('food'
-                                           ).select_related('cart').all()
-        return queryset
+        customer = get_object_or_404(Customer, user=self.request.user)
+        
+        cart = get_object_or_404(Cart.objects.select_related(
+            'customer').filter(customer=customer, is_active=True), pk=cart_pk)
+        
+        return CartItem.objects.filter(cart=cart).select_related('food')
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -123,7 +150,10 @@ class CartItemViewSet(ModelViewSet):
         return CartItemSerializer
     
     def get_serializer_context(self):
-        return {'cart_pk': self.kwargs['cart_pk']}
+        context = super().get_serializer_context()
+        context['cart_pk'] = self.kwargs['cart_pk']
+        context['request'] = self.request
+        return context
     
 
 class OrderViewset(ModelViewSet):
@@ -158,11 +188,13 @@ class OrderViewset(ModelViewSet):
         return OrderSerializer
     
     def get_serializer_context(self):
-        return {'user_id': self.request.user.id}
+        context = super().get_serializer_context()
+        context['user_id'] = self.request.user.id
+        return context
 
     def create(self, request, *args, **kwargs):
         create_order_serializer = OrderCreateSerializer(data=request.data,
-                                    context={'user_id': self.request.user.id})
+                                    context={'request': request})
         create_order_serializer.is_valid(raise_exception=True)
         created_order = create_order_serializer.save()
 
