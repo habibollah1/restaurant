@@ -28,47 +28,61 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'description', 'featured', 'foods_count']
 
 
-class BaseFoodSerializer(serializers.ModelSerializer):
-    category_name = serializers.CharField(source='category.name', read_only=True)
+class FoodWriteSerializer(serializers.ModelSerializer):
     category = serializers.PrimaryKeyRelatedField(
-        queryset=Category.objects.all(),
+        queryset=Category.objects.all()
     )
 
     class Meta:
         model = Food
         fields = [
-        'category_name',
-        'category',
-        'id', 
-        'name', 
-        'description',
-        'price', 
-        'final_price',
-    ]
-
+            'id',
+            'category',
+            'name',
+            'description',
+            'price',
+        ]
 
     def create(self, validated_data):
         validated_data['slug'] = slugify(validated_data['name'])
+        validated_data['final_price'] = validated_data['price']
         return super().create(validated_data)
 
-
     def update(self, instance, validated_data):
-        # Update the name and regenerate the slug if the name has changed
         if 'name' in validated_data:
             instance.name = validated_data['name']
             instance.slug = slugify(validated_data['name'])
+
+        if 'price' in validated_data:
+            instance.final_price = validated_data['price']
+
         return super().update(instance, validated_data)
+    
+
+class FoodListSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(
+        source='category.name',
+        read_only=True
+    )
+
+    class Meta:
+        model = Food
+        fields = [
+            'id',
+            'name',
+            'category_name',
+            'price',
+            'final_price',
+            'description',
+        ]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        desc = data.get('description')
-        if desc and len(desc) > 100:
-            data['description'] = desc[:100] + '...'
+
+        if data.get('description') and len(data['description']) > 100:
+            data['description'] = data['description'][:100] + '...'
+
         return data
-
-
-class FoodListSerializer(BaseFoodSerializer):
-    pass
 
 
 class FoodCommentSerializer(serializers.ModelSerializer):
@@ -77,23 +91,25 @@ class FoodCommentSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'body', 'datetime_created']
 
 
-class FoodDetailSerializer(BaseFoodSerializer):
-    category = CategorySerializer(read_only=True) 
+class FoodDetailSerializer(serializers.ModelSerializer):
+    category = CategorySerializer(read_only=True)
     comments = FoodCommentSerializer(many=True, read_only=True)
     related_foods = FoodListSerializer(many=True, read_only=True)
-    description= serializers.CharField()
 
-    class Meta(BaseFoodSerializer.Meta):
+    class Meta:
         model = Food
-        fields = BaseFoodSerializer.Meta.fields + [
+        fields = [
+            'id',
+            'name',
             'category',
-            'description', 
-            'comments', 
-            'related_foods', 
-            'datetime_created', 
+            'description',
+            'price',
+            'final_price',
+            'comments',
+            'related_foods',
+            'datetime_created',
             'datetime_modified',
         ]
-        fields.remove('category_name')   
 
 
 class CustomerSerializer(serializers.ModelSerializer):

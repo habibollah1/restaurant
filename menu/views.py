@@ -10,8 +10,8 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
-    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
-    OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer, BaseFoodSerializer
+    CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
+    OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer
 from .paginations import DefaultPaginations
 from .permissions import IsCartOwner, IsAdminOrReadOnlyAuthenticated
 
@@ -26,11 +26,17 @@ class FoodViewSet(ModelViewSet):
     search_fields = ['name', 'category__name']
     pagination_class = DefaultPaginations
     permission_classes = [IsAdminOrReadOnlyAuthenticated]
+
     def get_serializer_class(self):
         if self.action == 'list':
             return FoodListSerializer
-        if self.action == 'create':
-            return BaseFoodSerializer
+
+        if self.action == 'retrieve':
+            return FoodDetailSerializer
+
+        if self.action in ['create', 'update', 'partial_update']:
+            return FoodWriteSerializer
+
         return FoodDetailSerializer
     
 
