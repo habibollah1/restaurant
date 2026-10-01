@@ -120,31 +120,81 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 
 class RecursiveCommentSerializer(serializers.ModelSerializer):
+    replies = serializers.SerializerMethodField()
+
     class Meta:
         model = Comment
-        fields = ['id', 'name', 'body', 'to', 'datetime_created', 'replies']
+        fields = [
+            'id',
+            'name',
+            'body',
+            'to',
+            'datetime_created',
+            'replies'
+        ]
         read_only_fields = ['datetime_created']
-   
 
+    def get_replies(self, obj):
+        replies = getattr(obj, '_comment_replies', [])
+        return RecursiveCommentSerializer(
+            replies,
+            many=True,
+            context=self.context
+        ).data
+    
+
+        
 class CommentSerializer(serializers.ModelSerializer):
-    replies = RecursiveCommentSerializer(many=True, read_only=True)
+    replies = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
-        fields = ['id', 'food', 'name', 'body', 'status', 'to', 'datetime_created', 'replies']
-        read_only_fields = ['status', 'datetime_created', 'food']    
-    
+        fields = [
+            'id',
+            'food',
+            'user',
+            'name',
+            'body',
+            'status',
+            'to',
+            'datetime_created',
+            'replies'
+        ]
+        read_only_fields = [
+            'id',
+            'user',
+            'status',
+            'datetime_created',
+            'food',
+            'name',
+        ]
+    def get_replies(self, obj):
+        replies = getattr(obj, '_comment_replies', [])
+
+        return RecursiveCommentSerializer(
+            replies,
+            many=True,
+            context=self.context
+        ).data
+
     def create(self, validated_data):
         food_pk = self.context['food_pk']
+        request = self.context['request']
         to_comment = validated_data.get('to')
-        
-        if to_comment.food_id != int(food_pk):
-            raise serializers.ValidationError(
-                { "to": "The comment you want to reply to was not found in this food" })
-        
-        return Comment.objects.create(food_id=food_pk, **validated_data)
-        
 
+        if to_comment and to_comment.food_id != int(food_pk):
+            raise serializers.ValidationError({
+                'to': 'The comment you want to reply to was not found in this food.'
+            })
+
+        return Comment.objects.create(
+            food_id=food_pk,
+            user=request.user,
+            name=request.user.username,
+            **validated_data
+        )
+
+    
 class UpdateCartItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = CartItem

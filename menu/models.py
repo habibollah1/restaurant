@@ -77,6 +77,8 @@ class Comment(models.Model):
     ]
 
     food = models.ForeignKey(Food, models.CASCADE, related_name='comments')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, 
+                             related_name='comments', blank=True, null=True)
     name = models.CharField(max_length=100)
     body = models.TextField()
     status = models.CharField(max_length=2, choices=STATUS_CHOICES, default=COMMENT_STATUS_WAITING)

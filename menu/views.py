@@ -7,18 +7,19 @@ from rest_framework.response import Response
 from rest_framework import status, mixins
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from collections import defaultdict
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer
 from .paginations import DefaultPaginations
-from .permissions import IsCartOwner, IsAdminOrReadOnlyAuthenticated
+from .permissions import IsCartOwner, IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin
 
 
 class FoodViewSet(ModelViewSet):
     queryset = Food.objects.select_related('category').prefetch_related(
-        Prefetch('comments', queryset=Comment.objects.filter(status=Comment.COMMENT_STATUS_APPROVED)),
+        Prefetch('comments', queryset=Comment.objects.filter(status=Comment.COMMENT_STATUS_APPROVED, to__isnull=True)),
         Prefetch('related_foods', queryset=Food.objects.select_related('category')))
     
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -56,7 +57,7 @@ class CategoryViewSet(ModelViewSet):
 class CouponViewSet(ModelViewSet):
     queryset = Coupon.objects.all()
     serializer_class = CouponSerializer
-    
+
 
 class CustomerViewSet(ReadOnlyModelViewSet):
     queryset = Customer.objects.all()
@@ -90,24 +91,73 @@ class CustomerViewSet(ReadOnlyModelViewSet):
 
 class CommentViewSet(ModelViewSet):
     serializer_class = CommentSerializer
-    
+    permission_classes = [IsCommentOwnerOrAdmin]
+
     def get_queryset(self):
         food_pk = self.kwargs.get('food_pk')
 
-        return Comment.objects.filter(
-            food_id=food_pk, 
-            status=Comment.COMMENT_STATUS_APPROVED,
-            to__isnull=True
-        ).prefetch_related(
-            Prefetch('replies',
-                    queryset=Comment.objects.filter(
-                    status=Comment.COMMENT_STATUS_APPROVED).prefetch_related('replies')))
-        
+        # برای مشاهده یک کامنت مشخص
+        if self.request.method == 'GET':
+            return Comment.objects.filter(
+                food_id=food_pk,
+                status=Comment.COMMENT_STATUS_APPROVED
+            )
+
+        # create comment
+        if self.request.method == 'POST':
+            return Comment.objects.none()
+
+        # PUT / PATCH / DELETE
+        queryset = Comment.objects.filter(
+            food_id=food_pk
+        )
+
+        if not self.request.user.is_staff:
+            queryset = queryset.filter(
+                user=self.request.user
+            )
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        food_pk = self.kwargs.get('food_pk')
+
+        comments = list(
+            Comment.objects.filter(
+                food_id=food_pk,
+                status=Comment.COMMENT_STATUS_APPROVED
+            ).order_by('datetime_created')
+        )
+
+        replies_by_parent = defaultdict(list)
+
+        for comment in comments:
+            if comment.to_id:
+                replies_by_parent[comment.to_id].append(comment)
+
+        for comment in comments:
+            comment._comment_replies = replies_by_parent.get(
+                comment.id,
+                []
+            )
+
+        root_comments = [
+            comment
+            for comment in comments
+            if comment.to_id is None
+        ]
+
+        serializer = self.get_serializer(
+            root_comments,
+            many=True
+        )
+
+        return Response(serializer.data)
+
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context['food_pk'] = self.kwargs.get('food_pk')
         return context
-
+    
 
 class CartViewSet(mixins.CreateModelMixin,
                 mixins.RetrieveModelMixin,
