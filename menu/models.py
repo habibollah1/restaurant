@@ -1,7 +1,9 @@
 import random
-from django.db import models, IntegrityError
+from django.db import models, IntegrityError, transaction
 from uuid import uuid4
 from django.conf import settings
+from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 
 
 class Category(models.Model):
@@ -20,6 +22,11 @@ class Food(models.Model):
     description = models.TextField()
     price = models.DecimalField(max_digits=20, decimal_places=2)
     final_price = models.DecimalField(max_digits=20, decimal_places=2)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0,
+    validators=[
+        MinValueValidator(0),
+        MaxValueValidator(100)
+    ])
     slug = models.SlugField(max_length=100, null=True, blank=True)
     related_foods = models.ManyToManyField('self', blank=True)
     datetime_created = models.DateTimeField(auto_now_add=True)
@@ -31,9 +38,17 @@ class Food(models.Model):
     
 
 class Coupon(models.Model):
+    DISCOUNT_PERCENT = 'percent'
+    DISCOUNT_AMOUNT = 'amount'
+
+    DISCOUNT_TYPES = [
+        (DISCOUNT_PERCENT, 'Percentage'),
+        (DISCOUNT_AMOUNT, 'Fixed Amount'),
+]
     code = models.CharField(max_length=100, db_index=True, unique=True)
     discount = models.DecimalField(max_digits=20, decimal_places=2)
-    discount_type = models.CharField(max_length=100)  # percent or amount
+    discount_type = models.CharField(max_length=100, choices=DISCOUNT_TYPES) 
+    start_date = models.DateTimeField(default=timezone.now)
     expiration_date = models.DateTimeField()  
     minimum_purchase = models.DecimalField(max_digits=20, decimal_places=2, default=0)
     usage_count = models.IntegerField(default=0)
@@ -43,18 +58,25 @@ class Coupon(models.Model):
         return ''.join(random.choice('0123456789ABCDEFGHIJKLMNPQRSTUVWXZ') for _ in range(10))
 
     def save(self, *args, **kwargs):
-        """ Generate a unique code on first save """
-        if not self.pk:  # Only generate code if this is a new instance
-            while True:
-                self.code = self.generate_code()
-                try:
-                    super(Coupon, self).save(*args, **kwargs)
-                    break  # Exit loop if save is successful
-                except IntegrityError:
-                    continue  # Retry if code is not unique
-        else:
-            super(Coupon, self).save(*args, **kwargs)
+        if self.pk or self.code:
+            return super().save(*args, **kwargs)
 
+        for _ in range(5):
+            self.code = self.generate_code()
+
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+
+            except IntegrityError:
+                if Coupon.objects.filter(code=self.code).exists():
+                    self.code = None
+                    continue
+
+                raise
+
+        raise IntegrityError("Could not generate a unique coupon code.")
+    
     def __str__(self):
         return f"Coupon {self.code}: {self.discount} {self.discount_type}"
 
@@ -101,6 +123,10 @@ class Order(models.Model):
     ]
 
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='orders')
+    subtotal = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    total_price = models.DecimalField(max_digits=20,decimal_places=2,default=0)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
     datetime_created = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=2, choices=ORDER_STATUS, default=STATUS_ORDER_UNPAID)
 
@@ -111,8 +137,6 @@ class OrderItem(models.Model):
     food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='foods')
     quantity = models.PositiveSmallIntegerField()
     price = models.DecimalField(max_digits=20, decimal_places=2)
-    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, blank=True, null=True)
-
     class Meta:
         unique_together = [['order', 'food']]
 
@@ -121,6 +145,8 @@ class Cart(models.Model):
     id =  models.UUIDField(primary_key=True, default=uuid4, editable=False)
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, 
                                  related_name='carts', blank=True, null=True)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True,
+                                blank=True, related_name='carts')
     created_at = models.DateTimeField(auto_now_add=True)
     is_active = models.BooleanField(default=True)
 
@@ -135,6 +161,3 @@ class CartItem(models.Model):
 
     class Meta:
         unique_together = [['cart', 'food']]
-
-
-

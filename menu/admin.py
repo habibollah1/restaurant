@@ -88,7 +88,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ['id', 'order', 'food', 'quantity', 'price', 'coupon']
+    list_display = ['id', 'order', 'food', 'quantity', 'price']
 
 
 class CartItemInline(admin.TabularInline):
