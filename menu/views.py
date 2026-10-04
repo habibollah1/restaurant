@@ -43,12 +43,22 @@ class FoodViewSet(ModelViewSet):
 class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.annotate(foods_count=Count('foods'))
     serializer_class = CategorySerializer
+    permission_classes = [IsAdminOrReadOnlyAuthenticated]
 
     def destroy(self, request, pk):
-        category = get_object_or_404(Category.objects.prefetch_related('foods'), pk=pk)
+        category = get_object_or_404(
+            Category.objects.prefetch_related('foods'),
+            pk=pk
+        )
+
         if category.foods.count() > 0:
-            return Response({'error': 'there is some foods including this category. please remove them first'},
-                            status=status.HTTP_405_METHOD_NOT_ALLOWED)
+            return Response(
+                {
+                    'error': 'there are foods using this category. Please remove them first.'
+                },
+                status=status.HTTP_409_CONFLICT
+            )
+
         category.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
      

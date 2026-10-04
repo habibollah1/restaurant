@@ -100,10 +100,11 @@ class ApplyCouponSerializer(serializers.Serializer):
 
 class CategorySerializer(serializers.ModelSerializer):
     foods_count = serializers.IntegerField(read_only=True)
+    slug = serializers.SlugField(read_only=True)
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'description', 'featured', 'foods_count']
+        fields = ['id', 'name', 'slug', 'description', 'featured', 'foods_count']
 
 
 class FoodWriteSerializer(serializers.ModelSerializer):
@@ -571,3 +572,4 @@ class OrderCreateSerializer(serializers.Serializer):
         cart.save(update_fields=['is_active', 'updated_at'])
 
         return order
+    
