@@ -16,10 +16,9 @@ class CommentInline(admin.TabularInline):
 
 @admin.register(Food)
 class FoodAdmin(admin.ModelAdmin):
-    list_display = ['id', 'category', 'name', 'short_description', 'price', 'final_price','num_of_comments', 'datetime_created']
+    list_display = ['id', 'category', 'name', 'short_description', 'price', 'final_price', 'discount_percent', 'num_of_comments', 'datetime_created']
     list_filter = ['datetime_created', 'price' ]
     search_fields = ['name', 'category__name']
-    list_editable = ['price', 'final_price']
     list_select_related = ['category']
     prepopulated_fields = {'slug': ['name']}
     inlines = [CommentInline]

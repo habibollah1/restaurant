@@ -25,18 +25,17 @@ class UserCreateSerializer(DjoserUserCreateSerializer):
             'address',
         ]
 
+    def validate(self, attrs):
+        address = attrs.pop('address')
+        attrs = super().validate(attrs)
+        attrs['address'] = address
+        return attrs
+
     @transaction.atomic
     def create(self, validated_data):
         address = validated_data.pop('address')
-
-        user = self.Meta.model.objects.create_user(
-            **validated_data
-        )
-
-        Customer.objects.create(
-            user=user,
-            address=address
-        )
+        user = super().create(validated_data)
+        Customer.objects.create(user=user, address=address)
         return user
 
 
@@ -50,3 +49,9 @@ class UserSerializer(DjoserUserSerializer):
             'first_name',
             'last_name',
         ]
+
+    def get_address(self, obj):
+        try:
+            return obj.customer.address
+        except Customer.DoesNotExist:
+            return None

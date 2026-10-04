@@ -1,9 +1,10 @@
-import random
+import secrets
 from django.db import models, IntegrityError, transaction
 from uuid import uuid4
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
+from decimal import Decimal
 
 
 class Category(models.Model):
@@ -20,8 +21,10 @@ class Food(models.Model):
     category = models.ForeignKey(Category, models.PROTECT, related_name='foods')
     name = models.CharField(max_length=225)
     description = models.TextField()
-    price = models.DecimalField(max_digits=20, decimal_places=2)
-    final_price = models.DecimalField(max_digits=20, decimal_places=2)
+    price = models.DecimalField(max_digits=20, decimal_places=2,
+                        validators=[MinValueValidator(Decimal('0.01'))])
+    final_price = models.DecimalField(max_digits=20, decimal_places=2, editable=False,
+                        validators=[MinValueValidator(Decimal('0.00'))])
     discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0,
     validators=[
         MinValueValidator(0),
@@ -32,6 +35,22 @@ class Food(models.Model):
     datetime_created = models.DateTimeField(auto_now_add=True)
     datetime_modified = models.DateTimeField(auto_now=True)
 
+    def save(self, *args, **kwargs):
+        if self.discount_percent > 0:
+            discount = self.price * self.discount_percent / Decimal('100')
+            self.final_price = (self.price - discount).quantize(Decimal('0.01'))
+        else:
+            self.final_price = self.price
+
+        update_fields = kwargs.get('update_fields')
+
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            if {'price', 'discount_percent'} & update_fields:
+                update_fields.add('final_price')
+            kwargs['update_fields'] = update_fields
+
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -45,17 +64,18 @@ class Coupon(models.Model):
         (DISCOUNT_PERCENT, 'Percentage'),
         (DISCOUNT_AMOUNT, 'Fixed Amount'),
 ]
-    code = models.CharField(max_length=100, db_index=True, unique=True)
+    code = models.CharField(max_length=100, db_index=True, unique=True, blank=True)
     discount = models.DecimalField(max_digits=20, decimal_places=2)
     discount_type = models.CharField(max_length=100, choices=DISCOUNT_TYPES) 
     start_date = models.DateTimeField(default=timezone.now)
     expiration_date = models.DateTimeField()  
     minimum_purchase = models.DecimalField(max_digits=20, decimal_places=2, default=0)
-    usage_count = models.IntegerField(default=0)
+    max_usage = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
 
     def generate_code(self):
-        return ''.join(random.choice('0123456789ABCDEFGHIJKLMNPQRSTUVWXZ') for _ in range(10))
+        alphabet = '0123456789ABCDEFGHIJKLMNPQRSTUVWXZ'
+        return ''.join(secrets.choice(alphabet) for _ in range(10))
 
     def save(self, *args, **kwargs):
         if self.pk or self.code:
@@ -81,11 +101,27 @@ class Coupon(models.Model):
         return f"Coupon {self.code}: {self.discount} {self.discount_type}"
 
 
+class CouponUsage(models.Model):
+    coupon = models.ForeignKey(Coupon, on_delete=models.CASCADE, related_name='usages')
+    customer = models.ForeignKey('Customer', on_delete=models.CASCADE, related_name='coupon_usages')
+    used_at = models.DateTimeField(auto_now_add=True)
+    order = models.ForeignKey('Order', on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        unique_together = [['coupon', 'customer']]  
+
+    def __str__(self):
+        return f"{self.customer} used {self.coupon.code}"
+
+
 class Customer(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    address = models.CharField(max_length=100)
+    address = models.CharField(max_length=500)
     coordinates = models.CharField(max_length=100, blank=True, null=True)
 
+    def __str__(self):
+        return f"{self.user.username} - {self.address}"
+    
     
 class Comment(models.Model):
     COMMENT_STATUS_APPROVED = 'a'
@@ -99,7 +135,7 @@ class Comment(models.Model):
     ]
 
     food = models.ForeignKey(Food, models.CASCADE, related_name='comments')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, 
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, 
                              related_name='comments', blank=True, null=True)
     name = models.CharField(max_length=100)
     body = models.TextField()
@@ -142,22 +178,52 @@ class OrderItem(models.Model):
 
 
 class Cart(models.Model):
-    id =  models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, 
-                                 related_name='carts', blank=True, null=True)
-    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True,
-                                blank=True, related_name='carts')
+                                 related_name='carts', null=True, blank=True)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL,
+                                null=True, blank=True, related_name='carts')
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['-created_at']
-    
+        constraints = [
+            models.UniqueConstraint(
+                fields=['customer'],
+                condition=models.Q(
+                    is_active=True,
+                    customer__isnull=False
+                ),
+                name='unique_active_cart_per_customer'
+            )
+        ]
+
+    def __str__(self):
+        if self.customer:
+            return f"Cart {self.id} - Customer {self.customer_id}"
+
+        return f"Guest Cart {self.id}"
+
 
 class CartItem(models.Model):
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items')
-    food = models.ForeignKey(Food, on_delete=models.CASCADE, related_name='cart_items')
-    quantity = models.PositiveSmallIntegerField()
+    food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='cart_items')
+    quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
 
     class Meta:
-        unique_together = [['cart', 'food']]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cart', 'food'],
+                name='unique_food_per_cart'
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name='cart_item_quantity_gte_1'
+            )
+        ]
+
+
+    def __str__(self):
+        return f"{self.food.name} x {self.quantity}"
