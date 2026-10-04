@@ -371,23 +371,10 @@ class CartSerializer(serializers.ModelSerializer):
         return cart.coupon.code if cart.coupon else None
     
 
-# class CartSerializer(serializers.ModelSerializer):
-#     items = CartItemSerializer(many=True, read_only=True)
-#     total_price = serializers.SerializerMethodField()
-
-#     class Meta:
-#         model = Cart
-#         fields = ['id', 'created_at', 'items', 'total_price']
-
-#     def get_total_price(self, cart):
-#         return sum([item.quantity * item.food.final_price for item in cart.items.all()])
-
-    
-
 class OrderFoodItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = Food
-        fields = ['name', 'price']
+        fields = ['id', 'name']
 
 
 class UpdateOrderSerializer(serializers.ModelSerializer):
@@ -397,88 +384,190 @@ class UpdateOrderSerializer(serializers.ModelSerializer):
         
 
 class OrderItemSerializer(serializers.ModelSerializer):
-    food = OrderFoodItemSerializer()
+    food = OrderFoodItemSerializer(read_only=True)
+    item_total = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderItem
-        fields = ['id', 'food', 'quantity', 'price']
+        fields = [
+            'id',
+            'food',
+            'quantity',
+            'price',
+            'item_total',
+        ]
+
+    def get_item_total(self, obj):
+        return obj.quantity * obj.price
 
 
 class OrderCustomerSerializer(serializers.ModelSerializer):
-    first_name = serializers.CharField(max_length=100, source='user.first_name')
-    last_name = serializers.CharField(max_length=100, source='user.last_name')
-    email = serializers.EmailField(source='user.email')
+    first_name = serializers.CharField(source='user.first_name', read_only=True)
+    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+
     class Meta:
         model = Customer
-        fields = ['first_name', 'last_name', 'email',]
+        fields = [
+            'id',
+            'first_name',
+            'last_name',
+            'email',
+        ]
 
 
 class OrderForAdminSerializer(serializers.ModelSerializer):
-    items = OrderItemSerializer(read_only=True, many=True)
-    customer = OrderCustomerSerializer()
+    items = OrderItemSerializer(many=True, read_only=True)
+    customer = OrderCustomerSerializer(read_only=True)
+    coupon_code = serializers.CharField(source='coupon.code', read_only=True)
 
     class Meta:
         model = Order
-        fields = ['customer','items']
+        fields = [
+            'id',
+            'customer',
+            'items',
+            'subtotal',
+            'discount_amount',
+            'total_price',
+            'coupon_code',
+            'status',
+            'datetime_created',
+        ]
+        read_only_fields = fields
 
         
 class OrderSerializer(serializers.ModelSerializer):
-    items = OrderItemSerializer(read_only=True, many=True)
-    total_price = serializers.SerializerMethodField()
-    
+    items = OrderItemSerializer(many=True, read_only=True)
+    coupon_code = serializers.CharField(source='coupon.code', read_only=True)
+
     class Meta:
         model = Order
-        fields = ['id', 'items', 'total_price']
-
-    def get_total_price(self, orders):
-        return sum([order.quantity * order.price for order in orders.items.all()])
+        fields = [
+            'id',
+            'items',
+            'subtotal',
+            'discount_amount',
+            'total_price',
+            'coupon_code',
+            'status',
+            'datetime_created',
+        ]
+        read_only_fields = fields
 
 
 class OrderCreateSerializer(serializers.Serializer):
     cart_id = serializers.UUIDField()
-        
-    def validate_cart_id(self, cart_id):
 
-        request = self.context.get('request')
-        if not request:
-            raise serializers.ValidationError('Request context is missing')
-        
-        if not Cart.objects.filter(id=cart_id, customer__user=request.user, is_active=True
-            ).exists():
-            raise serializers.ValidationError('The cart is not valid')
-        
-        if CartItem.objects.filter(cart_id=cart_id).count() == 0:
-            raise serializers.ValidationError('Your cart is empty. Please add some food to it first!')
-        
+    def validate_cart_id(self, cart_id):
+        request = self.context['request']
+
+        cart = Cart.objects.filter(
+            id=cart_id,
+            customer__user=request.user,
+            is_active=True
+        ).first()
+
+        if cart is None:
+            raise serializers.ValidationError('The cart is not valid.')
+
         return cart_id
 
-    def save(self, **kwargs):
-        with transaction.atomic():
-            cart_id = self.validated_data['cart_id']
-            request = self.context.get('request')
-            
-            cart = Cart.objects.select_related('customer').get(
-                id=cart_id,
+    @transaction.atomic
+    def create(self, validated_data):
+        request = self.context['request']
+        cart_id = validated_data['cart_id']
+
+        cart = get_object_or_404(
+            Cart.objects.select_for_update().filter(
                 customer__user=request.user,
                 is_active=True
+            ),
+            pk=cart_id
+        )
+
+        cart_items = list(
+            CartItem.objects.filter(cart=cart).select_related('food')
+        )
+
+        if not cart_items:
+            raise serializers.ValidationError('Your cart is empty.')
+
+        subtotal = sum(
+            (item.quantity * item.food.final_price for item in cart_items),
+            Decimal('0.00')
+        )
+
+        coupon = cart.coupon
+        discount_amount = Decimal('0.00')
+
+        if coupon:
+            now = timezone.now()
+
+            if not coupon.active:
+                raise serializers.ValidationError('This coupon is no longer active.')
+
+            if coupon.start_date > now or coupon.expiration_date < now:
+                raise serializers.ValidationError('This coupon is expired or not yet active.')
+
+            if subtotal < coupon.minimum_purchase:
+                raise serializers.ValidationError('Minimum purchase requirement is not met.')
+
+            usage = CouponUsage.objects.filter(
+                coupon=coupon,
+                customer=cart.customer
+            ).first()
+
+            if usage and usage.order_id is not None:
+                raise serializers.ValidationError('This coupon has already been used.')
+
+            if coupon.max_usage > 0:
+                used_count = CouponUsage.objects.filter(
+                    coupon=coupon, order__isnull=False
+                ).count()
+                if used_count >= coupon.max_usage:
+                    raise serializers.ValidationError('ظرفیت کوپن پر شده است.')
+
+            if coupon.discount_type == Coupon.DISCOUNT_PERCENT:
+                discount_amount = (
+                    subtotal * coupon.discount / Decimal('100')
+                ).quantize(Decimal('0.01'))
+            else:
+                discount_amount = min(coupon.discount, subtotal)
+
+        total_price = subtotal - discount_amount
+
+        order = Order.objects.create(
+            customer=cart.customer,
+            coupon=coupon,
+            subtotal=subtotal,
+            discount_amount=discount_amount,
+            total_price=total_price
+        )
+
+        order_items = [
+            OrderItem(
+                order=order,
+                food=item.food,
+                quantity=item.quantity,
+                price=item.food.final_price
             )
-            
-            order = Order.objects.create(customer=cart.customer)
-    
-            cart_items = CartItem.objects.select_related('food').filter(cart=cart)
-            order_items = [
-                OrderItem(
-                    order=order,
-                    food=cart_item.food,
-                    quantity=cart_item.quantity,
-                    price=cart_item.food.price,
-                ) for cart_item in cart_items
-            ]
-            
-            OrderItem.objects.bulk_create(order_items)
-            
-            cart.is_active = False
-            cart.save()
-            
-            return order 
-        
+            for item in cart_items
+        ]
+
+        OrderItem.objects.bulk_create(order_items)
+
+        if coupon:
+            usage, created = CouponUsage.objects.get_or_create(
+                coupon=coupon,
+                customer=cart.customer,
+                defaults={'order': order}
+            )
+            if not created:
+                usage.order = order
+                usage.save(update_fields=['order'])
+
+        cart.is_active = False
+        cart.save(update_fields=['is_active', 'updated_at'])
+
+        return order

@@ -161,7 +161,7 @@ class Order(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='orders')
     subtotal = models.DecimalField(max_digits=20, decimal_places=2, default=0)
     discount_amount = models.DecimalField(max_digits=20, decimal_places=2, default=0)
-    total_price = models.DecimalField(max_digits=20,decimal_places=2,default=0)
+    total_price = models.DecimalField(max_digits=20,decimal_places=2, default=0)
     coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
     datetime_created = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=2, choices=ORDER_STATUS, default=STATUS_ORDER_UNPAID)
@@ -169,12 +169,25 @@ class Order(models.Model):
 
 
 class OrderItem(models.Model):
-    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name='items')
-    food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='foods')
-    quantity = models.PositiveSmallIntegerField()
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
+    food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='order_items')
+    quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     price = models.DecimalField(max_digits=20, decimal_places=2)
+    
     class Meta:
-        unique_together = [['order', 'food']]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['order', 'food'],
+                name='unique_food_per_order'
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name='order_item_quantity_gte_1'
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.food.name} x {self.quantity}"
 
 
 class Cart(models.Model):

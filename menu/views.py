@@ -182,6 +182,10 @@ class CartViewSet(mixins.RetrieveModelMixin,GenericViewSet,):
                 customer=customer
             )
 
+            cart = Cart.objects.prefetch_related(
+                'items__food'
+            ).get(pk=cart.pk)
+
         serializer = self.get_serializer(cart)
         return Response(serializer.data)
 
@@ -218,7 +222,7 @@ class CartViewSet(mixins.RetrieveModelMixin,GenericViewSet,):
 class CartItemViewSet(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete']
 
-    permission_classes = [IsAuthenticated, IsCartOwner]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         cart_pk = self.kwargs['cart_pk']
@@ -246,49 +250,60 @@ class OrderViewset(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete', 'options', 'head']
 
     def get_permissions(self):
-        if self.request.method in ['PATCH', 'DELETE']:
+        if self.action in ['update', 'partial_update', 'destroy']:
             return [IsAdminUser()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        queryset = Order.objects.prefetch_related(
-            Prefetch(
-                'items',
-                OrderItem.objects.select_related('food'),
-            )
+        queryset = Order.objects.select_related('coupon').prefetch_related(
+            Prefetch('items', OrderItem.objects.select_related('food'))
         ).select_related('customer__user').all()
         
-        if self.request.user.is_staff:
-            return queryset
-        return queryset.filter(customer__user_id=self.request.user.id)
-    
-    def get_serializer_class(self):
-        if self.request.method == 'POST':
-            return OrderCreateSerializer
         
-        if self.request.method == 'PATCH':
-            return UpdateOrderSerializer
+        if self.request.user.is_staff:
+            return queryset.select_related('customer__user')
+        return queryset.filter(customer__user_id=self.request.user.id)
 
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return OrderCreateSerializer
+        if self.action in ['update', 'partial_update']:
+            return UpdateOrderSerializer
         if self.request.user.is_staff:
             return OrderForAdminSerializer
         return OrderSerializer
-    
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        context['user_id'] = self.request.user.id
-        return context
 
     def create(self, request, *args, **kwargs):
-        create_order_serializer = OrderCreateSerializer(data=request.data,
-                                    context={'request': request})
-        create_order_serializer.is_valid(raise_exception=True)
-        created_order = create_order_serializer.save()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = serializer.save()
 
-        serializer = OrderSerializer(created_order)
-        return Response(serializer.data)
+        order = Order.objects.select_related(
+            'coupon',
+            'customer__user'
+        ).prefetch_related(
+            Prefetch(
+                'items',
+                queryset=OrderItem.objects.select_related('food')
+            )
+        ).get(pk=order.pk)
 
+        return Response(
+            OrderSerializer(
+                order,
+                context=self.get_serializer_context()
+            ).data,
+            status=status.HTTP_201_CREATED
+        )
+    
 
-class OrderItemViewset(ModelViewSet): 
-    queryset = OrderItem.objects.all()
+class OrderItemViewset(ReadOnlyModelViewSet):
     serializer_class = OrderItemSerializer
+    permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        qs = OrderItem.objects.select_related('food', 'order__customer__user')
+        if self.request.user.is_staff:
+            return qs
+        return qs.filter(order__customer__user=self.request.user)
+    
