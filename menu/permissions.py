@@ -10,21 +10,6 @@ class IsAdminOrReadOnlyAuthenticated(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return True
         return bool(request.user and request.user.is_staff)
-
-
-class IsCartOwner(permissions.BasePermission):
-    def has_permission(self, request, view):
-        cart_pk = view.kwargs.get('cart_pk')
-        if not cart_pk:
-            return True
-        try:
-            return Cart.objects.filter(
-                id=cart_pk,
-                customer__user=request.user,
-                is_active=True
-            ).exists()
-        except (ValueError, ValidationError):
-            return False
   
 
 class CustomDjangoModelPermission(permissions.DjangoModelPermissions):

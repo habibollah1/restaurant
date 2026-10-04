@@ -49,9 +49,3 @@ class UserSerializer(DjoserUserSerializer):
             'first_name',
             'last_name',
         ]
-
-    def get_address(self, obj):
-        try:
-            return obj.customer.address
-        except Customer.DoesNotExist:
-            return None
