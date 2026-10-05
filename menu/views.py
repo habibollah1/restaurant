@@ -15,7 +15,7 @@ from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSe
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer,  ApplyCouponSerializer
 from .paginations import DefaultPaginations
-from .permissions import IsCartOwner, IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin
+from .permissions import IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin
 
 
 class FoodViewSet(ModelViewSet):
