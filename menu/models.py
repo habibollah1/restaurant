@@ -197,6 +197,8 @@ class OrderItem(models.Model):
 
 class Cart(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    guest_token = models.CharField(max_length=64, unique=True, null=True,
+                                   blank=True, editable=False)
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, 
                                  related_name='carts', null=True, blank=True)
     coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL,
@@ -217,6 +219,12 @@ class Cart(models.Model):
                 name='unique_active_cart_per_customer'
             )
         ]
+
+    def save(self, *args, **kwargs):
+        if self.customer_id is None and not self.guest_token:
+            self.guest_token = secrets.token_urlsafe(32)
+
+        super().save(*args, **kwargs)
 
     def __str__(self):
         if self.customer:

@@ -4,8 +4,9 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.contrib.auth import get_user_model
 
-from menu.models import Category, Customer, Food, Coupon, Comment, Order, OrderItem
+from menu.models import Cart, Category, Customer, Food, Coupon, Comment, Order, OrderItem
 
 
 class CategoryModelTest(TestCase):
@@ -570,4 +571,44 @@ class OrderItemModelTest(TestCase):
         with self.assertRaises(ProtectedError):
             self.food.delete()
 
-    
+
+class CartModelTest(TestCase):
+
+    def test_guest_cart_gets_guest_token(self):
+        cart = Cart.objects.create()
+
+        self.assertIsNone(cart.customer)
+        self.assertIsNotNone(cart.guest_token)
+        self.assertEqual(len(cart.guest_token), 43)
+
+    def test_guest_cart_tokens_are_unique(self):
+        cart1 = Cart.objects.create()
+        cart2 = Cart.objects.create()
+
+        self.assertNotEqual(
+            cart1.guest_token,
+            cart2.guest_token
+        )
+
+    def test_authenticated_cart_does_not_get_guest_token(self):
+        
+        User = get_user_model()
+
+        user = User.objects.create_user(
+            username="cartuser",
+            email="cart@example.com",
+            password="testpassword123",
+        )
+
+        customer = Customer.objects.create(
+            user=user,
+            address="Tehran, Iran",
+        )
+
+        cart = Cart.objects.create(
+            customer=customer
+        )
+
+        self.assertIsNotNone(cart.customer)
+        self.assertIsNone(cart.guest_token)
+
