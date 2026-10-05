@@ -1,8 +1,5 @@
 from rest_framework import permissions
-from django.core.exceptions import ValidationError
 import copy
-
-from .models import Cart
 
 
 class IsAdminOrReadOnlyAuthenticated(permissions.BasePermission):
@@ -32,4 +29,44 @@ class IsCommentOwnerOrAdmin(permissions.BasePermission):
             return obj.user_id == request.user.id
 
         return True
+
+
+class IsCartOwnerOrGuest(permissions.BasePermission):
+
+    def has_object_permission(self, request, view, obj):
+        # Authenticated user
+        if request.user.is_authenticated:
+            return (
+                obj.customer is not None
+                and obj.customer.user_id == request.user.id
+            )
+
+        # Guest user
+        guest_token = request.headers.get('X-Cart-Token')
+
+        return (
+            obj.customer is None
+            and obj.guest_token
+            and obj.guest_token == guest_token
+        )
+
+class IsCartItemOwnerOrGuest(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        cart = obj.cart
+
+        # Authenticated user
+        if request.user.is_authenticated:
+            return (
+                cart.customer is not None
+                and cart.customer.user_id == request.user.id
+            )
+
+        # Guest user
+        guest_token = request.headers.get('X-Cart-Token')
+
+        return (
+            cart.customer is None
+            and cart.guest_token
+            and cart.guest_token == guest_token
+        )
     

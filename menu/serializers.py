@@ -278,11 +278,29 @@ class AddCartItemSerializer(serializers.ModelSerializer):
         cart_id = self.context['cart_pk']
         request = self.context['request']
 
+        cart_queryset = Cart.objects.select_for_update().filter(
+            is_active=True
+        )
+
+        if request.user.is_authenticated:
+            cart_queryset = cart_queryset.filter(
+                customer__user=request.user
+            )
+        else:
+            guest_token = request.headers.get('X-Cart-Token')
+
+            if not guest_token:
+                raise serializers.ValidationError({
+                    'cart': 'Cart token is required.'
+                })
+
+            cart_queryset = cart_queryset.filter(
+                customer__isnull=True,
+                guest_token=guest_token
+            )
+
         cart = get_object_or_404(
-            Cart.objects.select_for_update().filter(
-                customer__user=request.user,
-                is_active=True
-            ),
+            cart_queryset,
             pk=cart_id
         )
 
@@ -334,6 +352,7 @@ class CartItemSerializer(serializers.ModelSerializer):
 
 
 class CartSerializer(serializers.ModelSerializer):
+    guest_token = serializers.CharField(read_only=True)
     items = CartItemSerializer(many=True, read_only=True)
     subtotal = serializers.SerializerMethodField()
     discount_amount = serializers.SerializerMethodField()
@@ -342,7 +361,7 @@ class CartSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Cart
-        fields = ['id', 'created_at', 'items', 'subtotal', 
+        fields = ['id', 'guest_token', 'created_at', 'items', 'subtotal', 
                   'discount_amount', 'total_price', 'coupon_code']
 
     def get_subtotal(self, cart):

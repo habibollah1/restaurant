@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status, mixins
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 from collections import defaultdict
 from django.db import transaction
 
@@ -15,7 +15,7 @@ from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSe
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer,  ApplyCouponSerializer
 from .paginations import DefaultPaginations
-from .permissions import IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin
+from .permissions import IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin, IsCartOwnerOrGuest, IsCartItemOwnerOrGuest
 
 
 class FoodViewSet(ModelViewSet):
@@ -162,13 +162,29 @@ class CommentViewSet(ModelViewSet):
         return context
 
 
-class CartViewSet(mixins.RetrieveModelMixin,GenericViewSet,):
+class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericViewSet,):
     serializer_class = CartSerializer
-    permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if self.action == 'create':
+            return [AllowAny()]
+        return [IsCartOwnerOrGuest()]
 
     def get_queryset(self):
+        if self.request.user.is_authenticated:
+            return Cart.objects.filter(
+                customer__user=self.request.user,
+                is_active=True
+            ).prefetch_related('items__food')
+
+        guest_token = self.request.headers.get('X-Cart-Token')
+
+        if not guest_token:
+            return Cart.objects.none()
+
         return Cart.objects.filter(
-            customer__user=self.request.user,
+            customer__isnull=True,
+            guest_token=guest_token,
             is_active=True
         ).prefetch_related('items__food')
 
@@ -232,13 +248,31 @@ class CartViewSet(mixins.RetrieveModelMixin,GenericViewSet,):
 class CartItemViewSet(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete']
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.action == 'create':
+            return [AllowAny()]
+
+        return [IsCartItemOwnerOrGuest()]
 
     def get_queryset(self):
         cart_pk = self.kwargs['cart_pk']
+
+        if self.request.user.is_authenticated:
+            return CartItem.objects.filter(
+                cart__pk=cart_pk,
+                cart__customer__user=self.request.user,
+                cart__is_active=True
+            ).select_related('food')
+
+        guest_token = self.request.headers.get('X-Cart-Token')
+
+        if not guest_token:
+            return CartItem.objects.none()
+
         return CartItem.objects.filter(
             cart__pk=cart_pk,
-            cart__customer__user=self.request.user,
+            cart__customer__isnull=True,
+            cart__guest_token=guest_token,
             cart__is_active=True
         ).select_related('food')
 
@@ -247,8 +281,9 @@ class CartItemViewSet(ModelViewSet):
             return AddCartItemSerializer
         elif self.request.method == 'PATCH':
             return UpdateCartItemSerializer
+
         return CartItemSerializer
-    
+
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context['cart_pk'] = self.kwargs['cart_pk']
