@@ -1,11 +1,10 @@
 from collections import defaultdict
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
-from django.utils.text import slugify
+from django.utils.text import slugify, Truncator
 from django.db import transaction
 from django.utils import timezone
 from decimal import Decimal
-from django.utils.text import Truncator
 from django.utils.html import strip_tags
 
 from .models import Cart, CartItem, Category, Coupon, CouponUsage, Customer, \
@@ -76,18 +75,6 @@ class ApplyCouponSerializer(serializers.Serializer):
     def create(self, validated_data):
         cart = self.context['cart']
         coupon = self.context['coupon']
-
-        if cart.coupon and cart.coupon != coupon:
-            CouponUsage.objects.filter(
-                coupon=cart.coupon,
-                customer=cart.customer
-            ).delete()
-
-        # ثبت استفاده جدید
-        CouponUsage.objects.get_or_create(
-            coupon=coupon,
-            customer=cart.customer
-        )
 
         cart.coupon = coupon
         cart.save(update_fields=['coupon', 'updated_at'])

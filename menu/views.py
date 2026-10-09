@@ -215,13 +215,14 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
         serializer = self.get_serializer(cart)
         return Response(serializer.data)
 
-    @action(detail=False, methods=['POST'])
+    @action(detail=True, methods=['POST'])
     @transaction.atomic
-    def apply_coupon(self, request):
+    def apply_coupon(self, request, pk=None):
         customer = self.get_customer()
 
         cart = get_object_or_404(
             Cart.objects.prefetch_related('items__food').filter(
+                pk=pk,
                 customer=customer,
                 is_active=True
             )
@@ -234,13 +235,19 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
                 'request': request,
             }
         )
+
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        cart = Cart.objects.prefetch_related('items__food').get(pk=cart.pk)
+        cart = Cart.objects.prefetch_related(
+            'items__food'
+        ).get(pk=cart.pk)
 
         return Response(
-            CartSerializer(cart, context={'request': request}).data,
+            CartSerializer(
+                cart,
+                context={'request': request}
+            ).data,
             status=status.HTTP_200_OK
         )
     
