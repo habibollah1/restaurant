@@ -5,14 +5,30 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIRequestFactory
 from rest_framework.exceptions import ValidationError
 
-from menu.models import Cart, CartItem, Category, Coupon, Customer, Food
-from menu.serializers import CartItemSerializer, CartSerializer
-
+from menu.models import (
+    Cart,
+    CartItem,
+    Category,
+    Coupon,
+    CouponUsage,
+    Customer,
+    Food,
+    Order,
+    OrderItem,
+)
 
 from menu.serializers import (
     CartItemSerializer,
-    AddCartItemSerializer,
+    CartSerializer,
+    OrderCreateSerializer,
+    OrderCustomerSerializer,
+    OrderForAdminSerializer,
+    OrderFoodItemSerializer,
+    OrderItemSerializer,
+    OrderSerializer,
     UpdateCartItemSerializer,
+    UpdateOrderSerializer,
+    AddCartItemSerializer,
 )
 
 User = get_user_model()
@@ -548,3 +564,649 @@ class AddCartItemSerializerTest(TestCase):
 
         self.assertFalse(serializer.is_valid())
 
+
+class OrderSerializerTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="orderuser",
+            email="orderuser@example.com",
+            password="testpassword123",
+        )
+        self.customer, _ = Customer.objects.get_or_create(
+            user=self.user,
+            defaults={"address": "Test address"},
+        )
+
+        self.category = Category.objects.create(name="Order Category")
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Order Food",
+            description="Test description",
+            price=Decimal("100.00"),
+            discount_percent=20,
+        )
+
+        self.order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("80.00"),
+            discount_amount=Decimal("10.00"),
+            total_price=Decimal("70.00"),
+        )
+
+        self.order_item = OrderItem.objects.create(
+            order=self.order,
+            food=self.food,
+            quantity=2,
+            price=self.food.final_price,
+        )
+
+    def test_order_food_item_serializer(self):
+        data = OrderFoodItemSerializer(self.food).data
+
+        self.assertEqual(data["id"], self.food.id)
+        self.assertEqual(data["name"], self.food.name)
+        self.assertEqual(set(data.keys()), {"id", "name"})
+
+    def test_order_item_serializer(self):
+        data = OrderItemSerializer(self.order_item).data
+
+        self.assertEqual(data["id"], self.order_item.id)
+        self.assertEqual(data["quantity"], 2)
+        self.assertEqual(
+            Decimal(str(data["price"])),
+            self.food.final_price,
+        )
+        self.assertEqual(
+            Decimal(str(data["item_total"])),
+            Decimal("160.00"),
+        )
+        self.assertEqual(data["food"]["id"], self.food.id)
+
+    def test_order_item_total_with_different_quantity(self):
+        self.order_item.quantity = 3
+        self.order_item.save(update_fields=["quantity"])
+
+        data = OrderItemSerializer(self.order_item).data
+
+        self.assertEqual(
+            Decimal(str(data["item_total"])),
+            Decimal("240.00"),
+        )
+
+    def test_order_serializer(self):
+        data = OrderSerializer(self.order).data
+
+        self.assertEqual(data["id"], self.order.id)
+        self.assertEqual(data["status"], self.order.status)
+        self.assertEqual(
+            Decimal(str(data["subtotal"])),
+            Decimal("80.00"),
+        )
+        self.assertEqual(
+            Decimal(str(data["discount_amount"])),
+            Decimal("10.00"),
+        )
+        self.assertEqual(
+            Decimal(str(data["total_price"])),
+            Decimal("70.00"),
+        )
+        self.assertEqual(len(data["items"]), 1)
+
+    def test_order_serializer_with_coupon(self):
+        coupon = Coupon.objects.create(
+            code="ORDERTEST10",
+            discount=Decimal("10.00"),
+            discount_type=Coupon.DISCOUNT_AMOUNT,
+            expiration_date=timezone.now() + timezone.timedelta(days=10),
+        )
+
+        self.order.coupon = coupon
+        self.order.save(update_fields=["coupon"])
+
+        data = OrderSerializer(self.order).data
+
+        self.assertEqual(data["coupon_code"], coupon.code)
+
+    def test_order_serializer_fields_are_read_only(self):
+        serializer = OrderSerializer()
+
+        self.assertEqual(
+            set(serializer.fields.keys()),
+            {
+                "id",
+                "items",
+                "subtotal",
+                "discount_amount",
+                "total_price",
+                "coupon_code",
+                "status",
+                "datetime_created",
+            },
+        )
+        self.assertTrue(
+            all(field.read_only for field in serializer.fields.values())
+        )
+
+
+class OrderCustomerSerializerTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="customerorder",
+            email="customerorder@example.com",
+            password="testpassword123",
+            first_name="Ali",
+            last_name="Ahmadi",
+        )
+        self.customer, _ = Customer.objects.get_or_create(
+            user=self.user,
+            defaults={"address": "Customer address"},
+        )
+
+    def test_order_customer_serializer(self):
+        data = OrderCustomerSerializer(self.customer).data
+
+        self.assertEqual(data["id"], self.customer.id)
+        self.assertEqual(data["first_name"], "Ali")
+        self.assertEqual(data["last_name"], "Ahmadi")
+        self.assertEqual(data["email"], "customerorder@example.com")
+
+    def test_customer_address_is_not_exposed(self):
+        data = OrderCustomerSerializer(self.customer).data
+
+        self.assertNotIn("address", data)
+
+
+class OrderForAdminSerializerTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="adminorder",
+            email="adminorder@example.com",
+            password="testpassword123",
+            first_name="Admin",
+            last_name="User",
+        )
+        self.customer, _ = Customer.objects.get_or_create(
+            user=self.user,
+            defaults={"address": "Admin customer address"},
+        )
+
+        self.category = Category.objects.create(name="Admin Order Category")
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Admin Order Food",
+            price=Decimal("50.00"),
+            discount_percent=0,
+        )
+
+        self.order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("100.00"),
+            discount_amount=Decimal("0.00"),
+            total_price=Decimal("100.00"),
+        )
+
+        OrderItem.objects.create(
+            order=self.order,
+            food=self.food,
+            quantity=2,
+            price=self.food.final_price,
+        )
+
+    def test_admin_order_serializer(self):
+        data = OrderForAdminSerializer(self.order).data
+
+        self.assertEqual(data["id"], self.order.id)
+        self.assertEqual(data["customer"]["id"], self.customer.id)
+        self.assertEqual(data["customer"]["first_name"], "Admin")
+        self.assertEqual(data["customer"]["email"], "adminorder@example.com")
+        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["food"]["id"], self.food.id)
+
+    def test_admin_order_serializer_without_coupon(self):
+        data = OrderForAdminSerializer(self.order).data
+
+        self.assertNotIn("coupon_code", data)
+
+    def test_admin_order_serializer_fields_are_read_only(self):
+        serializer = OrderForAdminSerializer()
+
+        self.assertTrue(
+            all(field.read_only for field in serializer.fields.values())
+        )
+
+
+class UpdateOrderSerializerTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="updateorder",
+            email="updateorder@example.com",
+            password="testpassword123",
+        )
+        self.customer, _ = Customer.objects.get_or_create(
+            user=self.user,
+            defaults={"address": "Update address"},
+        )
+        self.order = Order.objects.create(customer=self.customer)
+
+    def test_update_order_status_with_valid_value(self):
+        valid_status = self.order.status
+
+        serializer = UpdateOrderSerializer(
+            self.order,
+            data={"status": valid_status},
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_update_order_status_with_invalid_value(self):
+        serializer = UpdateOrderSerializer(
+            self.order,
+            data={"status": "INVALID"},
+            partial=True,
+        )
+
+        self.assertFalse(serializer.is_valid())
+
+    def test_update_order_serializer_only_accepts_status(self):
+        serializer = UpdateOrderSerializer()
+
+        self.assertEqual(
+            set(serializer.fields.keys()),
+            {"status"},
+        )
+
+
+class OrderCreateSerializerTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="createorder",
+            email="createorder@example.com",
+            password="testpassword123",
+        )
+        self.customer, _ = Customer.objects.get_or_create(
+            user=self.user,
+            defaults={"address": "Create order address"},
+        )
+
+        self.category = Category.objects.create(name="Create Order Category")
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Create Order Food",
+            price=Decimal("100.00"),
+            discount_percent=20,
+        )
+
+        self.cart = Cart.objects.create(customer=self.customer)
+
+        self.factory = APIRequestFactory()
+        self.request = self.factory.post("/")
+        self.request.user = self.user
+
+    def get_serializer(self, cart_id=None):
+        if cart_id is None:
+            cart_id = self.cart.id
+
+        return OrderCreateSerializer(
+            data={"cart_id": cart_id},
+            context={"request": self.request},
+        )
+
+    def add_cart_item(self, quantity=2):
+        return CartItem.objects.create(
+            cart=self.cart,
+            food=self.food,
+            quantity=quantity,
+        )
+
+    def create_coupon(
+        self,
+        code="TESTORDER10",
+        discount=Decimal("10.00"),
+        discount_type=Coupon.DISCOUNT_AMOUNT,
+        active=True,
+        start_date=None,
+        expiration_date=None,
+        minimum_purchase=Decimal("0.00"),
+        max_usage=0,
+    ):
+        now = timezone.now()
+
+        return Coupon.objects.create(
+            code=code,
+            discount=discount,
+            discount_type=discount_type,
+            active=active,
+            start_date=start_date or now - timezone.timedelta(days=1),
+            expiration_date=expiration_date or now + timezone.timedelta(days=10),
+            minimum_purchase=minimum_purchase,
+            max_usage=max_usage,
+        )
+
+    def test_valid_cart_id(self):
+        serializer = self.get_serializer()
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_invalid_cart_id(self):
+        import uuid
+
+        serializer = self.get_serializer(cart_id=uuid.uuid4())
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("cart_id", serializer.errors)
+
+    def test_another_users_cart_is_rejected(self):
+        another_user = User.objects.create_user(
+            username="anotherorderuser",
+            email="anotherorder@example.com",
+            password="testpassword123",
+        )
+        another_customer, _ = Customer.objects.get_or_create(
+            user=another_user,
+            defaults={"address": "Another address"},
+        )
+        another_cart = Cart.objects.create(customer=another_customer)
+
+        serializer = self.get_serializer(cart_id=another_cart.id)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("cart_id", serializer.errors)
+
+    def test_inactive_cart_is_rejected(self):
+        self.cart.is_active = False
+        self.cart.save(update_fields=["is_active"])
+
+        serializer = self.get_serializer()
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("cart_id", serializer.errors)
+
+    def test_empty_cart_cannot_create_order(self):
+        serializer = self.get_serializer()
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_order_is_created_successfully(self):
+        self.add_cart_item()
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertIsInstance(order, Order)
+        self.assertEqual(order.customer, self.customer)
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_order_subtotal_uses_food_final_price(self):
+        self.add_cart_item(quantity=2)
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(
+            order.subtotal,
+            self.food.final_price * 2,
+        )
+
+    def test_order_without_coupon(self):
+        self.add_cart_item(quantity=2)
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        expected_subtotal = self.food.final_price * 2
+
+        self.assertEqual(order.subtotal, expected_subtotal)
+        self.assertEqual(order.discount_amount, Decimal("0.00"))
+        self.assertEqual(order.total_price, expected_subtotal)
+        self.assertIsNone(order.coupon)
+
+    def test_order_items_are_created(self):
+        self.add_cart_item(quantity=3)
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(order.items.count(), 1)
+
+        order_item = order.items.first()
+
+        self.assertEqual(order_item.food, self.food)
+        self.assertEqual(order_item.quantity, 3)
+        self.assertEqual(order_item.price, self.food.final_price)
+
+    def test_order_item_price_is_snapshotted(self):
+        self.add_cart_item()
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+        order_item = order.items.get()
+
+        old_price = order_item.price
+
+        self.food.price = Decimal("200.00")
+        self.food.save()
+
+        order_item.refresh_from_db()
+
+        self.assertEqual(order_item.price, old_price)
+
+    def test_cart_is_deactivated_after_order_creation(self):
+        self.add_cart_item()
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        serializer.save()
+
+        self.cart.refresh_from_db()
+
+        self.assertFalse(self.cart.is_active)
+
+    def test_percentage_coupon_discount(self):
+        coupon = self.create_coupon(
+            discount=Decimal("10.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+        )
+        self.add_cart_item(quantity=2)
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(order.subtotal, Decimal("160.00"))
+        self.assertEqual(order.discount_amount, Decimal("16.00"))
+        self.assertEqual(order.total_price, Decimal("144.00"))
+
+    def test_fixed_coupon_discount(self):
+        coupon = self.create_coupon(
+            discount=Decimal("20.00"),
+            discount_type=Coupon.DISCOUNT_AMOUNT,
+        )
+        self.add_cart_item(quantity=2)
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(order.discount_amount, Decimal("20.00"))
+        self.assertEqual(order.total_price, Decimal("140.00"))
+
+    def test_fixed_coupon_discount_cannot_exceed_subtotal(self):
+        coupon = self.create_coupon(
+            discount=Decimal("500.00"),
+            discount_type=Coupon.DISCOUNT_AMOUNT,
+        )
+        self.add_cart_item(quantity=1)
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(order.discount_amount, order.subtotal)
+        self.assertEqual(order.total_price, Decimal("0.00"))
+
+    def test_inactive_coupon_is_rejected(self):
+        coupon = self.create_coupon(active=False)
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_expired_coupon_is_rejected(self):
+        coupon = self.create_coupon(
+            expiration_date=timezone.now() - timezone.timedelta(days=1),
+        )
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+    def test_future_coupon_is_rejected(self):
+        coupon = self.create_coupon(
+            start_date=timezone.now() + timezone.timedelta(days=1),
+        )
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+    def test_minimum_purchase_requirement_is_checked(self):
+        coupon = self.create_coupon(
+            minimum_purchase=Decimal("1000.00"),
+        )
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+    def test_coupon_usage_is_linked_to_order(self):
+        coupon = self.create_coupon()
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        usage = CouponUsage.objects.get(
+            coupon=coupon,
+            customer=self.customer,
+        )
+
+        self.assertEqual(usage.order, order)
+
+    def test_previously_used_coupon_is_rejected(self):
+        coupon = self.create_coupon()
+
+        previous_order = Order.objects.create(
+            customer=self.customer,
+            coupon=coupon,
+        )
+
+        CouponUsage.objects.create(
+            coupon=coupon,
+            customer=self.customer,
+            order=previous_order,
+        )
+
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+    def test_coupon_max_usage_limit_is_checked(self):
+        coupon = self.create_coupon(max_usage=1)
+
+        another_user = User.objects.create_user(
+            username="maxusageuser",
+            email="maxusage@example.com",
+            password="testpassword123",
+        )
+        another_customer, _ = Customer.objects.get_or_create(
+            user=another_user,
+            defaults={"address": "Another address"},
+        )
+
+        previous_order = Order.objects.create(
+            customer=another_customer,
+        )
+
+        CouponUsage.objects.create(
+            coupon=coupon,
+            customer=another_customer,
+            order=previous_order,
+        )
+
+        self.add_cart_item()
+
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
