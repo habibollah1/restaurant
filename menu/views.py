@@ -354,8 +354,18 @@ class OrderItemViewset(ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = OrderItem.objects.select_related('food', 'order__customer__user')
+        qs = OrderItem.objects.select_related(
+            'food',
+            'order__customer__user'
+        )
+
+        qs = qs.filter(
+            order_id=self.kwargs['order_pk']
+        )
+
         if self.request.user.is_staff:
             return qs
-        return qs.filter(order__customer__user=self.request.user)
-    
+
+        return qs.filter(
+            order__customer__user=self.request.user
+        )

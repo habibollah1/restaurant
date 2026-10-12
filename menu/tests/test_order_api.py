@@ -628,3 +628,185 @@ class OrderAPITest(TestCase):
         )
 
         self.assertEqual(usage.order, order)
+
+
+class OrderItemAPITest(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+
+        User = get_user_model()
+
+        self.user = User.objects.create_user(
+            username="itemuser",
+            email="itemuser@example.com",
+            password="TestPass123!",
+        )
+
+        self.customer = Customer.objects.create(
+            user=self.user,
+            address="Test Address",
+        )
+
+        self.other_user = User.objects.create_user(
+            username="otheritemuser",
+            email="otheritemuser@example.com",
+            password="TestPass123!",
+        )
+
+        self.other_customer = Customer.objects.create(
+            user=self.other_user,
+            address="Other Address",
+        )
+
+        self.category = Category.objects.create(
+            name="Order Item Category",
+            description="Test category",
+        )
+
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Order Item Food",
+            description="Test food",
+            price=Decimal("100.00"),
+        )
+
+        self.order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("200.00"),
+            discount_amount=Decimal("0.00"),
+            total_price=Decimal("200.00"),
+        )
+
+        self.order_item = OrderItem.objects.create(
+            order=self.order,
+            food=self.food,
+            quantity=2,
+            price=Decimal("100.00"),
+        )
+
+        self.second_order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("100.00"),
+            discount_amount=Decimal("0.00"),
+            total_price=Decimal("100.00"),
+        )
+
+        self.second_order_item = OrderItem.objects.create(
+            order=self.second_order,
+            food=self.food,
+            quantity=1,
+            price=Decimal("100.00"),
+        )
+
+        self.other_order = Order.objects.create(
+            customer=self.other_customer,
+            subtotal=Decimal("100.00"),
+            discount_amount=Decimal("0.00"),
+            total_price=Decimal("100.00"),
+        )
+
+        self.other_order_item = OrderItem.objects.create(
+            order=self.other_order,
+            food=self.food,
+            quantity=1,
+            price=Decimal("100.00"),
+        )
+
+    def get_results(self, response):
+        if isinstance(response.data, dict) and "results" in response.data:
+            return response.data["results"]
+
+        return response.data
+
+    def test_user_can_list_own_order_items(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            f"/orders/{self.order.id}/items/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        results = self.get_results(response)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], self.order_item.id)
+
+        returned_ids = [item["id"] for item in results]
+
+        self.assertNotIn(
+            self.second_order_item.id,
+            returned_ids,
+        )
+
+    def test_user_cannot_retrieve_another_users_order_item(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            f"/orders/{self.other_order.id}/items/"
+            f"{self.other_order_item.id}/"
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_admin_can_list_order_items(self):
+        admin = get_user_model().objects.create_superuser(
+            username="itemadmin",
+            email="itemadmin@example.com",
+            password="AdminPass123!",
+        )
+
+        self.client.force_authenticate(user=admin)
+
+        response = self.client.get(
+            f"/orders/{self.other_order.id}/items/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        results = self.get_results(response)
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            results[0]["id"],
+            self.other_order_item.id,
+        )
+
+    def test_order_item_must_belong_to_requested_order(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(
+            f"/orders/{self.order.id}/items/"
+            f"{self.second_order_item.id}/"
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_order_items_are_read_only(self):
+        self.client.force_authenticate(user=self.user)
+
+        post_response = self.client.post(
+            f"/orders/{self.order.id}/items/",
+            {
+                "food": self.food.id,
+                "quantity": 1,
+            },
+            format="json",
+        )
+
+        self.assertEqual(post_response.status_code, 405)
+
+        patch_response = self.client.patch(
+            f"/orders/{self.order.id}/items/{self.order_item.id}/",
+            {"quantity": 5},
+            format="json",
+        )
+
+        self.assertEqual(patch_response.status_code, 405)
+
+        delete_response = self.client.delete(
+            f"/orders/{self.order.id}/items/{self.order_item.id}/"
+        )
+
+        self.assertEqual(delete_response.status_code, 405)
