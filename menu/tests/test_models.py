@@ -1,12 +1,23 @@
 from decimal import Decimal
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
-from menu.models import Cart, Category, Customer, Food, Coupon, Comment, Order, OrderItem
+from menu.models import (
+    Cart,
+    CartItem,
+    Category,
+    Customer,
+    Food,
+    Coupon,
+    CouponUsage,
+    Comment,
+    Order,
+    OrderItem,
+)
 
 
 class CategoryModelTest(TestCase):
@@ -611,4 +622,170 @@ class CartModelTest(TestCase):
 
         self.assertIsNotNone(cart.customer)
         self.assertIsNone(cart.guest_token)
+
+
+class CartItemModelTest(TestCase):
+
+    def setUp(self):
+        self.category = Category.objects.create(
+            name="Pizza"
+        )
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Margherita Pizza",
+            description="Classic pizza",
+            price=Decimal("100.00"),
+        )
+        self.cart = Cart.objects.create()
+
+    def test_cart_item_creation(self):
+        item = CartItem.objects.create(
+            cart=self.cart,
+            food=self.food,
+            quantity=2,
+        )
+
+        self.assertEqual(item.cart, self.cart)
+        self.assertEqual(item.food, self.food)
+        self.assertEqual(item.quantity, 2)
+
+    def test_same_food_cannot_be_added_twice_to_cart(self):
+        CartItem.objects.create(
+            cart=self.cart,
+            food=self.food,
+            quantity=1,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                CartItem.objects.create(
+                    cart=self.cart,
+                    food=self.food,
+                    quantity=2,
+                )
+
+    def test_cart_item_quantity_cannot_be_zero(self):
+        item = CartItem(
+            cart=self.cart,
+            food=self.food,
+            quantity=0,
+        )
+
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+    def test_cart_items_are_deleted_when_cart_is_deleted(self):
+        item = CartItem.objects.create(
+            cart=self.cart,
+            food=self.food,
+            quantity=2,
+        )
+
+        self.cart.delete()
+
+        self.assertFalse(
+            CartItem.objects.filter(pk=item.pk).exists()
+        )
+
+    def test_food_cannot_be_deleted_if_used_in_cart_item(self):
+        CartItem.objects.create(
+            cart=self.cart,
+            food=self.food,
+            quantity=1,
+        )
+
+        with self.assertRaises(ProtectedError):
+            self.food.delete()
+
+
+class CouponUsageModelTest(TestCase):
+
+    def setUp(self):
+        User = get_user_model()
+
+        self.user = User.objects.create_user(
+            username="usageuser",
+            email="usage@example.com",
+            password="testpassword123",
+        )
+        self.customer = Customer.objects.create(
+            user=self.user,
+            address="Tehran, Iran",
+        )
+        self.coupon = Coupon.objects.create(
+            code="USAGE2026",
+            discount=Decimal("20.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+            expiration_date=timezone.now() + timezone.timedelta(days=7),
+        )
+
+    def test_coupon_usage_creation(self):
+        usage = CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+        )
+
+        self.assertEqual(usage.coupon, self.coupon)
+        self.assertEqual(usage.customer, self.customer)
+        self.assertIsNone(usage.order)
+        self.assertIsNotNone(usage.used_at)
+
+    def test_same_customer_cannot_use_same_coupon_twice(self):
+        CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                CouponUsage.objects.create(
+                    coupon=self.coupon,
+                    customer=self.customer,
+                )
+
+    def test_coupon_usage_order_is_set_to_null_when_order_is_deleted(self):
+        order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("100.00"),
+            total_price=Decimal("100.00"),
+        )
+        usage = CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+            order=order,
+        )
+
+        self.assertEqual(usage.order, order)
+
+        order.delete()
+        usage.refresh_from_db()
+
+        self.assertTrue(
+            CouponUsage.objects.filter(pk=usage.pk).exists()
+        )
+        self.assertIsNone(usage.order)
+
+    def test_coupon_usage_is_deleted_when_coupon_is_deleted(self):
+        usage = CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+        )
+
+        self.coupon.delete()
+
+        self.assertFalse(
+            CouponUsage.objects.filter(pk=usage.pk).exists()
+        )
+
+    def test_coupon_usage_is_deleted_when_customer_is_deleted(self):
+        usage = CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+        )
+
+        self.customer.delete()
+
+        self.assertFalse(
+            CouponUsage.objects.filter(pk=usage.pk).exists()
+        )
 
