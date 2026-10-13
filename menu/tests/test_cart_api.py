@@ -441,6 +441,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
 
         self.assertEqual(response.status_code, 200)
 
@@ -502,6 +503,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
 
         self.assertEqual(response.status_code, 200)
 
@@ -549,6 +551,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
 
         self.assertEqual(response.status_code, 200)
 
@@ -579,6 +582,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -657,6 +661,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -736,6 +741,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -767,6 +773,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -796,6 +803,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -858,6 +866,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -882,7 +891,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {
                 'code': coupon.code
             },
@@ -896,6 +905,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -920,7 +930,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {
                 'code': coupon.code
             },
@@ -948,6 +958,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         cart_id = response.data['id']
@@ -980,6 +991,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1002,7 +1014,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {
                 'code': coupon.code
             },
@@ -1023,6 +1035,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1045,7 +1058,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {
                 'code': coupon.code
             },
@@ -1065,6 +1078,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1087,7 +1101,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {
                 'code': coupon.code
             },
@@ -1107,6 +1121,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1141,7 +1156,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
@@ -1159,6 +1174,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1186,7 +1202,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
@@ -1204,6 +1220,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1226,24 +1243,28 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
 
         self.assertEqual(response.status_code, 200)
 
-        self.assertTrue(
+        cart_after_apply = Cart.objects.get(pk=cart_id)
+        self.assertEqual(cart_after_apply.coupon, coupon)
+
+        self.assertFalse(
             CouponUsage.objects.filter(
                 coupon=coupon,
                 customer=self.customer
             ).exists()
         )
-        
+
     def test_authenticated_user_can_apply_percent_coupon_correctly(self):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1266,7 +1287,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
@@ -1280,6 +1301,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1302,7 +1324,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
@@ -1316,6 +1338,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1338,7 +1361,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': coupon.code},
             format='json'
         )
@@ -1353,6 +1376,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1385,7 +1409,7 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': first_coupon.code},
             format='json'
         )
@@ -1393,7 +1417,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.assertEqual(response.status_code, 200)
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': second_coupon.code},
             format='json'
         )
@@ -1412,6 +1436,7 @@ class AuthenticatedCartAPITest(TestCase):
         self.client.force_authenticate(user=self.user)
 
         response = self.client.get('/carts/current/')
+        cart_id = response.data['id']
         self.assertEqual(response.status_code, 200)
 
         self.client.post(
@@ -1444,27 +1469,15 @@ class AuthenticatedCartAPITest(TestCase):
         )
 
         response = self.client.post(
-            '/carts/apply_coupon/',
+            f'/carts/{cart_id}/apply_coupon/',
             {'code': first_coupon.code},
             format='json'
         )
 
         self.assertEqual(response.status_code, 200)
 
-        self.assertTrue(
-            CouponUsage.objects.filter(
-                coupon=first_coupon,
-                customer=self.customer
-            ).exists()
-        )
-
-        response = self.client.post(
-            '/carts/apply_coupon/',
-            {'code': second_coupon.code},
-            format='json'
-        )
-
-        self.assertEqual(response.status_code, 200)
+        cart_after_first_apply = Cart.objects.get(pk=cart_id)
+        self.assertEqual(cart_after_first_apply.coupon, first_coupon)
 
         self.assertFalse(
             CouponUsage.objects.filter(
@@ -1473,7 +1486,25 @@ class AuthenticatedCartAPITest(TestCase):
             ).exists()
         )
 
-        self.assertTrue(
+        response = self.client.post(
+            f'/carts/{cart_id}/apply_coupon/',
+            {'code': second_coupon.code},
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        cart_after_second_apply = Cart.objects.get(pk=cart_id)
+        self.assertEqual(cart_after_second_apply.coupon, second_coupon)
+
+        self.assertFalse(
+            CouponUsage.objects.filter(
+                coupon=first_coupon,
+                customer=self.customer
+            ).exists()
+        )
+
+        self.assertFalse(
             CouponUsage.objects.filter(
                 coupon=second_coupon,
                 customer=self.customer
