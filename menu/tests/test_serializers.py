@@ -20,6 +20,10 @@ from menu.models import (
 from menu.serializers import (
     CartItemSerializer,
     CartSerializer,
+    CategorySerializer,
+    FoodWriteSerializer,
+    FoodListSerializer,
+    FoodDetailSerializer,
     OrderCreateSerializer,
     OrderCustomerSerializer,
     OrderForAdminSerializer,
@@ -1210,3 +1214,220 @@ class OrderCreateSerializerTest(TestCase):
 
         with self.assertRaises(ValidationError):
             serializer.save()
+
+# --- Food & Category serializer tests (Phase 1) ---
+
+class CategorySerializerTest(TestCase):
+
+    def setUp(self):
+        self.category = Category.objects.create(
+            name="Test Category",
+            description="Category description",
+            featured=True,
+        )
+
+    def test_category_serializer_contains_expected_fields(self):
+        serializer = CategorySerializer(self.category)
+
+        self.assertEqual(serializer.data["name"], "Test Category")
+        self.assertEqual(serializer.data["slug"], "test-category")
+        self.assertEqual(serializer.data["description"], "Category description")
+        self.assertTrue(serializer.data["featured"])
+
+    def test_slug_is_read_only(self):
+        original_slug = self.category.slug
+
+        serializer = CategorySerializer(
+            self.category,
+            data={"slug": "changed-slug"},
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.category.refresh_from_db()
+
+        self.assertEqual(self.category.slug, original_slug)
+
+    def test_category_serializer_accepts_valid_writable_fields(self):
+        serializer = CategorySerializer(
+            data={
+                "name": "New Category",
+                "description": "New description",
+                "featured": False,
+            }
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        category = serializer.save()
+
+        self.assertEqual(category.name, "New Category")
+        self.assertEqual(category.slug, "new-category")
+
+
+class FoodWriteSerializerTest(TestCase):
+
+    def setUp(self):
+        self.category = Category.objects.create(
+            name="Food Category"
+        )
+
+    def test_valid_food_is_created(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "name": "Margherita Pizza",
+                "description": "Classic pizza",
+                "price": "100.00",
+            }
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        food = serializer.save()
+
+        self.assertEqual(food.name, "Margherita Pizza")
+        self.assertEqual(food.price, Decimal("100.00"))
+        self.assertEqual(food.final_price, Decimal("100.00"))
+        self.assertEqual(food.slug, "margherita-pizza")
+
+    def test_food_requires_category(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "name": "Margherita Pizza",
+                "description": "Classic pizza",
+                "price": "100.00",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("category", serializer.errors)
+
+    def test_food_requires_name(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "description": "Classic pizza",
+                "price": "100.00",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("name", serializer.errors)
+
+    def test_food_requires_description(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "name": "Margherita Pizza",
+                "price": "100.00",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("description", serializer.errors)
+
+    def test_food_requires_price(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "name": "Margherita Pizza",
+                "description": "Classic pizza",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("price", serializer.errors)
+
+    def test_food_price_cannot_be_below_minimum_value(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "name": "Margherita Pizza",
+                "description": "Classic pizza",
+                "price": "0.00",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("price", serializer.errors)
+
+    def test_food_price_with_discount_is_reflected_after_model_update(self):
+        serializer = FoodWriteSerializer(
+            data={
+                "category": self.category.id,
+                "name": "Pepperoni Pizza",
+                "description": "Pepperoni pizza",
+                "price": "100.00",
+            }
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        food = serializer.save()
+        food.discount_percent = Decimal("10.00")
+        food.save(update_fields=["discount_percent"])
+        food.refresh_from_db()
+
+        self.assertEqual(food.final_price, Decimal("90.00"))
+
+
+class FoodListSerializerTest(TestCase):
+
+    def setUp(self):
+        self.category = Category.objects.create(name="Food Category")
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Margherita Pizza",
+            description="A" * 150,
+            price=Decimal("100.00"),
+            discount_percent=Decimal("20.00"),
+        )
+
+    def test_food_list_contains_expected_fields(self):
+        serializer = FoodListSerializer(self.food)
+
+        self.assertEqual(serializer.data["id"], self.food.id)
+        self.assertEqual(serializer.data["name"], self.food.name)
+        self.assertEqual(serializer.data["category_name"], "Food Category")
+        self.assertEqual(
+            Decimal(str(serializer.data["price"])),
+            Decimal("100.00")
+        )
+        self.assertEqual(
+            Decimal(str(serializer.data["final_price"])),
+            Decimal("80.00")
+        )
+
+    def test_long_description_is_truncated(self):
+        serializer = FoodListSerializer(self.food)
+
+        self.assertLessEqual(len(serializer.data["description"]), 100)
+
+
+class FoodDetailSerializerTest(TestCase):
+
+    def setUp(self):
+        self.category = Category.objects.create(name="Food Category")
+        self.related_food = Food.objects.create(
+            category=self.category,
+            name="Pepperoni Pizza",
+            description="Pepperoni pizza",
+            price=Decimal("120.00"),
+        )
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Margherita Pizza",
+            description="Classic pizza",
+            price=Decimal("100.00"),
+        )
+        self.food.related_foods.add(self.related_food)
+
+    def test_food_detail_contains_nested_category_and_related_foods(self):
+        serializer = FoodDetailSerializer(self.food)
+
+        self.assertEqual(serializer.data["id"], self.food.id)
+        self.assertEqual(serializer.data["category"]["name"], "Food Category")
+        self.assertEqual(len(serializer.data["related_foods"]), 1)
+        self.assertIn("datetime_created", serializer.data)
