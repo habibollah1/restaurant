@@ -20,6 +20,7 @@ from menu.models import (
 from menu.serializers import (
     CartItemSerializer,
     CartSerializer,
+    CouponSerializer,
     CategorySerializer,
     FoodWriteSerializer,
     FoodListSerializer,
@@ -1431,3 +1432,108 @@ class FoodDetailSerializerTest(TestCase):
         self.assertEqual(serializer.data["category"]["name"], "Food Category")
         self.assertEqual(len(serializer.data["related_foods"]), 1)
         self.assertIn("datetime_created", serializer.data)
+
+
+class CouponSerializerTest(TestCase):
+
+    def setUp(self):
+        self.coupon = Coupon.objects.create(
+            code="EXISTING2026",
+            discount=Decimal("20.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+            expiration_date=timezone.now() + timezone.timedelta(days=7),
+            minimum_purchase=Decimal("100.00"),
+            max_usage=5,
+            active=True,
+        )
+
+    def test_coupon_serializer_excludes_start_date(self):
+        serializer = CouponSerializer(self.coupon)
+
+        self.assertNotIn("start_date", serializer.data)
+
+    def test_coupon_serializer_contains_expected_fields(self):
+        serializer = CouponSerializer(self.coupon)
+
+        self.assertEqual(
+            set(serializer.data.keys()),
+            {
+                "id",
+                "code",
+                "discount",
+                "discount_type",
+                "expiration_date",
+                "minimum_purchase",
+                "active",
+                "max_usage",
+            },
+        )
+
+    def test_coupon_code_is_read_only(self):
+        serializer = CouponSerializer(
+            self.coupon,
+            data={"code": "CHANGEDCODE"},
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.coupon.refresh_from_db()
+
+        self.assertEqual(self.coupon.code, "EXISTING2026")
+
+    def test_coupon_serializer_valid_create_generates_code(self):
+        serializer = CouponSerializer(
+            data={
+                "code": "IGNORED",
+                "discount": "10.00",
+                "discount_type": "percent",
+                "expiration_date": timezone.now() + timezone.timedelta(days=7),
+                "minimum_purchase": "50.00",
+                "max_usage": 0,
+                "active": True,
+            }
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        coupon = serializer.save()
+
+        self.assertEqual(coupon.discount, Decimal("10.00"))
+        self.assertEqual(coupon.discount_type, "percent")
+        self.assertEqual(coupon.max_usage, 0)
+        self.assertEqual(len(coupon.code), 10)
+        self.assertNotEqual(coupon.code, "IGNORED")
+
+    def test_coupon_serializer_requires_discount(self):
+        serializer = CouponSerializer(
+            data={
+                "discount_type": "percent",
+                "expiration_date": timezone.now() + timezone.timedelta(days=7),
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("discount", serializer.errors)
+
+    def test_coupon_serializer_requires_discount_type(self):
+        serializer = CouponSerializer(
+            data={
+                "discount": "10.00",
+                "expiration_date": timezone.now() + timezone.timedelta(days=7),
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("discount_type", serializer.errors)
+
+    def test_coupon_serializer_requires_expiration_date(self):
+        serializer = CouponSerializer(
+            data={
+                "discount": "10.00",
+                "discount_type": "percent",
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("expiration_date", serializer.errors)
