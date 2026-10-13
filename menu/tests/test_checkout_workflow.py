@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
+from unittest.mock import patch
 
 from menu.models import Cart, Category, Coupon, CouponUsage, Customer, Food, Order, OrderItem
 
@@ -243,3 +244,208 @@ class CheckoutWorkflowAPITest(TestCase):
             Decimal(str(order_response.data["total_price"])),
             Decimal("144.00"),
         )
+
+    def test_atomic_order_rolls_back_when_order_item_bulk_create_fails(self):
+        username = "atomicfallback1"
+        self._authenticate(username)
+
+        category = Category.objects.create(
+            name="Atomic Failure Category 1",
+            description="Atomic failure category 1",
+        )
+        food = Food.objects.create(
+            category=category,
+            name="Atomic Failure Food 1",
+            description="Atomic failure food 1",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("0.00"),
+        )
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        add_item_response = self.client.post(
+            f"/carts/{cart_id}/items/",
+            {
+                "food": food.id,
+                "quantity": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
+
+        with patch.object(
+            OrderItem.objects,
+            "bulk_create",
+            side_effect=RuntimeError("simulated OrderItem bulk_create failure"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                "/orders/",
+                {
+                    "cart_id": cart_id,
+                },
+                format="json",
+            )
+
+
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+
+        cart = Cart.objects.get(id=cart_id)
+        self.assertTrue(cart.is_active)
+        self.assertEqual(cart.items.count(), 1)
+
+    def test_atomic_order_rolls_back_when_coupon_usage_creation_fails(self):
+        username = "atomiccouponfailure"
+        self._authenticate(username)
+
+        category = Category.objects.create(
+            name="Atomic Coupon Failure Category",
+            description="Atomic coupon failure category",
+        )
+        food = Food.objects.create(
+            category=category,
+            name="Atomic Coupon Failure Food",
+            description="Atomic coupon failure food",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("20.00"),
+        )
+        coupon = Coupon.objects.create(
+            code="ATOMICCOUPON10",
+            discount=Decimal("10.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+            expiration_date=timezone.now() + timedelta(days=7),
+            minimum_purchase=Decimal("0.00"),
+            max_usage=0,
+            active=True,
+        )
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        food_item_response = self.client.post(
+            f"/carts/{cart_id}/items/",
+            {
+                "food": food.id,
+                "quantity": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(food_item_response.status_code, status.HTTP_201_CREATED)
+
+        apply_coupon_response = self.client.post(
+            f"/carts/{cart_id}/apply_coupon/",
+            {
+                "code": coupon.code,
+            },
+            format="json",
+        )
+        self.assertEqual(apply_coupon_response.status_code, status.HTTP_200_OK)
+
+        with patch.object(
+            CouponUsage.objects,
+            "get_or_create",
+            side_effect=RuntimeError("simulated CouponUsage failure"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                "/orders/",
+                {
+                    "cart_id": cart_id,
+                },
+                format="json",
+            )
+
+
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+        self.assertEqual(CouponUsage.objects.count(), 0)
+
+        cart = Cart.objects.get(id=cart_id)
+        self.assertTrue(cart.is_active)
+        self.assertEqual(cart.items.count(), 1)
+
+        retry_response = self.client.post(
+            "/orders/",
+            {
+                "cart_id": cart_id,
+            },
+            format="json",
+        )
+        self.assertEqual(retry_response.status_code, status.HTTP_201_CREATED)
+
+        self.assertEqual(Order.objects.count(), 1)
+        created_order = Order.objects.get(id=retry_response.data["id"])
+        self.assertEqual(created_order.coupon, coupon)
+        self.assertEqual(created_order.total_price, Decimal("144.00"))
+
+        retry_cart = Cart.objects.get(id=cart_id)
+        self.assertFalse(retry_cart.is_active)
+
+    def test_atomic_order_rolls_back_when_cart_closing_fails(self):
+        username = "atomicclosingfailure"
+        self._authenticate(username)
+
+        category = Category.objects.create(
+            name="Atomic Closing Failure Category",
+            description="Atomic closing failure category",
+        )
+        food = Food.objects.create(
+            category=category,
+            name="Atomic Closing Failure Food",
+            description="Atomic closing failure food",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("0.00"),
+        )
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        add_item_response = self.client.post(
+            f"/carts/{cart_id}/items/",
+            {
+                "food": food.id,
+                "quantity": 1,
+            },
+            format="json",
+        )
+        self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
+
+        with patch.object(
+            Cart,
+            "save",
+            side_effect=RuntimeError("simulated cart closing failure"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                "/orders/",
+                {
+                    "cart_id": cart_id,
+                },
+                format="json",
+            )
+
+
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+
+        cart = Cart.objects.get(id=cart_id)
+        self.assertTrue(cart.is_active)
+        self.assertEqual(cart.items.count(), 1)
+
+        retry_response = self.client.post(
+            "/orders/",
+            {
+                "cart_id": cart_id,
+            },
+            format="json",
+        )
+        self.assertEqual(retry_response.status_code, status.HTTP_201_CREATED)
+
+        self.assertEqual(Order.objects.count(), 1)
+        retry_cart = Cart.objects.get(id=cart_id)
+        self.assertFalse(retry_cart.is_active)
