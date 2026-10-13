@@ -292,3 +292,286 @@ class CategoryAPITest(TestCase):
             Category.objects.filter(pk=category_with_food.id).exists()
         )
 ''
+
+class FoodFilteringSearchOrderingPaginationAPITest(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+        self.admin = User.objects.create_user(
+            username="foodfilteradmin",
+            email="foodfilteradmin@example.com",
+            password="AdminPass123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+
+        self.default_category = Category.objects.create(
+            name="Pizza",
+            description="Pizza category",
+        )
+        self.drinks_category = Category.objects.create(
+            name="Drinks",
+            description="Drinks category",
+        )
+
+        self.pizza = Food.objects.create(
+            category=self.default_category,
+            name="Margherita Pizza",
+            description="Classic pizza",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("10.00"),
+        )
+
+        self.cheap_drink = Food.objects.create(
+            category=self.drinks_category,
+            name="Cheap Tea",
+            description="Cold drink",
+            price=Decimal("5.00"),
+        )
+
+        self.expensive_drink = Food.objects.create(
+            category=self.drinks_category,
+            name="Premium Soda",
+            description="Premium drink",
+            price=Decimal("150.00"),
+        )
+
+        self.pepperoni = Food.objects.create(
+            category=self.default_category,
+            name="Pepperoni Pizza",
+            description="Pepperoni",
+            price=Decimal("120.00"),
+        )
+
+    def test_list_foods_can_filter_by_price(self):
+        response = self.client.get("/foods/?price=5.00")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["name"],
+            "Cheap Tea",
+        )
+
+    def test_list_foods_can_filter_by_combined_category_and_price(self):
+        response = self.client.get(
+            f"/foods/?category={self.drinks_category.id}&price=150.00"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["name"],
+            "Premium Soda",
+        )
+
+    def test_list_foods_invalid_price_filter_returns_bad_request(self):
+        response = self.client.get("/foods/?price=not-a-number")
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("price", response.data)
+
+    def test_list_foods_invalid_category_filter_returns_bad_request(self):
+        response = self.client.get("/foods/?category=9999")
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("category", response.data)
+
+    def test_list_foods_can_search_by_category_name(self):
+        response = self.client.get("/foods/?search=Drinks")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        self.assertTrue(
+            all(
+                item["category_name"] == "Drinks"
+                for item in response.data["results"]
+            )
+        )
+
+    def test_list_foods_search_is_case_insensitive(self):
+        response = self.client.get("/foods/?search=pepperoni")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(response.data["count"], 1)
+        self.assertTrue(
+            any(
+                "Pepperoni" in item["name"]
+                for item in response.data["results"]
+            )
+        )
+
+    def test_list_foods_search_without_match_returns_empty(self):
+        response = self.client.get("/foods/?search=NoMatchFood")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
+
+    def test_list_foods_empty_search_returns_all_foods(self):
+        response = self.client.get("/foods/?search=")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(
+            response.data["count"],
+            4,
+        )
+
+    def test_list_foods_can_order_by_price_ascending(self):
+        response = self.client.get("/foods/?ordering=price")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        prices = [
+            Decimal(str(item["price"]))
+            for item in response.data["results"]
+        ]
+        self.assertEqual(prices, sorted(prices))
+
+    def test_list_foods_can_order_by_price_descending(self):
+        response = self.client.get("/foods/?ordering=-price")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        prices = [
+            Decimal(str(item["price"]))
+            for item in response.data["results"]
+        ]
+        self.assertEqual(prices, sorted(prices, reverse=True))
+
+    def test_list_foods_can_order_by_name_ascending(self):
+        response = self.client.get("/foods/?ordering=name")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        names = [
+            item["name"]
+            for item in response.data["results"]
+        ]
+        self.assertEqual(names, sorted(names))
+
+    def test_list_foods_invalid_ordering_returns_original_result(self):
+        response = self.client.get("/foods/?ordering=unsupported_field")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(
+            response.data["count"],
+            4,
+        )
+
+    def test_list_foods_default_pagination_returns_first_page(self):
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 1",
+            description="Bulk",
+            price=Decimal("1.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 2",
+            description="Bulk",
+            price=Decimal("2.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 3",
+            description="Bulk",
+            price=Decimal("3.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 4",
+            description="Bulk",
+            price=Decimal("4.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 5",
+            description="Bulk",
+            price=Decimal("5.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 6",
+            description="Bulk",
+            price=Decimal("6.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 7",
+            description="Bulk",
+            price=Decimal("7.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 8",
+            description="Bulk",
+            price=Decimal("8.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 9",
+            description="Bulk",
+            price=Decimal("9.00"),
+        )
+
+        response = self.client.get("/foods/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 13)
+        self.assertEqual(len(response.data["results"]), 10)
+        self.assertIsNotNone(response.data["next"])
+        self.assertIsNone(response.data["previous"])
+
+    def test_list_foods_second_page_returns_remaining_foods(self):
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 1",
+            description="Bulk",
+            price=Decimal("1.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 2",
+            description="Bulk",
+            price=Decimal("2.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 3",
+            description="Bulk",
+            price=Decimal("3.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 4",
+            description="Bulk",
+            price=Decimal("4.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 5",
+            description="Bulk",
+            price=Decimal("5.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 6",
+            description="Bulk",
+            price=Decimal("6.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 7",
+            description="Bulk",
+            price=Decimal("7.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 8",
+            description="Bulk",
+            price=Decimal("8.00"),
+        )
+        Food.objects.create(
+            category=self.default_category,
+            name="Bulk Food 9",
+            description="Bulk",
+            price=Decimal("9.00"),
+        )
+
+        response = self.client.get("/foods/?page=2")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 13)
+        self.assertEqual(len(response.data["results"]), 3)
+        self.assertIsNone(response.data["next"])
+        self.assertIsNotNone(response.data["previous"])
