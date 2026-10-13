@@ -86,12 +86,18 @@ class ApplyCouponSerializer(serializers.Serializer):
     
 
 class CategorySerializer(serializers.ModelSerializer):
-    foods_count = serializers.IntegerField(read_only=True)
+    foods_count = serializers.SerializerMethodField()
     slug = serializers.SlugField(read_only=True)
 
     class Meta:
         model = Category
         fields = ['id', 'name', 'slug', 'description', 'featured', 'foods_count']
+
+    def get_foods_count(self, obj):
+        annotated_value = getattr(obj, "foods_count", None)
+        if annotated_value is not None:
+            return annotated_value
+        return obj.foods.count()
 
 
 class FoodWriteSerializer(serializers.ModelSerializer):
