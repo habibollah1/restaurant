@@ -449,3 +449,148 @@ class CheckoutWorkflowAPITest(TestCase):
         self.assertEqual(Order.objects.count(), 1)
         retry_cart = Cart.objects.get(id=cart_id)
         self.assertFalse(retry_cart.is_active)
+
+
+    def test_edge_order_price_uses_food_final_price_current_at_checkout(self):
+        username = "edgecurrentfoodprice"
+        self._authenticate(username)
+
+        category = Category.objects.create(
+            name="Edge Current Price Category",
+            description="Edge current price category",
+        )
+        food = Food.objects.create(
+            category=category,
+            name="Edge Current Price Food",
+            description="Edge current price food",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("10.00"),
+        )
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        add_item_response = self.client.post(
+            f"/carts/{cart_id}/items/",
+            {
+                "food": food.id,
+                "quantity": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
+
+        food.price = Decimal("200.00")
+        food.discount_percent = Decimal("15.00")
+        food.save()
+        food.refresh_from_db()
+
+        order_response = self.client.post(
+            "/orders/",
+            {
+                "cart_id": cart_id,
+            },
+            format="json",
+        )
+        self.assertEqual(order_response.status_code, status.HTTP_201_CREATED)
+
+        order = Order.objects.get(id=order_response.data["id"])
+        order_item = order.items.get()
+
+        self.assertEqual(order.subtotal, Decimal("340.00"))
+        self.assertEqual(order.total_price, Decimal("340.00"))
+        self.assertEqual(order_item.price, food.final_price)
+        self.assertEqual(food.final_price, Decimal("170.00"))
+
+    def test_edge_order_rejects_coupon_deactivated_after_apply(self):
+        username = "edgedeactivatedcoupon"
+        self._authenticate(username)
+
+        category = Category.objects.create(
+            name="Edge Coupon Category",
+            description="Edge coupon category",
+        )
+        food = Food.objects.create(
+            category=category,
+            name="Edge Coupon Food",
+            description="Edge coupon food",
+            price=Decimal("100.00"),
+            discount_percent=Decimal("20.00"),
+        )
+        coupon = Coupon.objects.create(
+            code="EDGEINACTIVE",
+            discount=Decimal("10.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+            expiration_date=timezone.now() + timedelta(days=7),
+            minimum_purchase=Decimal("0.00"),
+            max_usage=0,
+            active=True,
+        )
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        add_item_response = self.client.post(
+            f"/carts/{cart_id}/items/",
+            {
+                "food": food.id,
+                "quantity": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
+
+        apply_coupon_response = self.client.post(
+            f"/carts/{cart_id}/apply_coupon/",
+            {
+                "code": coupon.code,
+            },
+            format="json",
+        )
+        self.assertEqual(apply_coupon_response.status_code, status.HTTP_200_OK)
+
+        coupon.active = False
+        coupon.save()
+
+        failed_response = self.client.post(
+            "/orders/",
+            {
+                "cart_id": cart_id,
+            },
+            format="json",
+        )
+        self.assertEqual(failed_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(
+            CouponUsage.objects.filter(order__isnull=False).count(),
+            0,
+        )
+
+        cart = Cart.objects.get(id=cart_id)
+        self.assertTrue(cart.is_active)
+
+        coupon.active = True
+        coupon.save()
+
+        retry_response = self.client.post(
+            "/orders/",
+            {
+                "cart_id": cart_id,
+            },
+            format="json",
+        )
+        self.assertEqual(retry_response.status_code, status.HTTP_201_CREATED)
+
+        created_order = Order.objects.get(id=retry_response.data["id"])
+        self.assertEqual(created_order.total_price, Decimal("144.00"))
+
+        checkout_usage = CouponUsage.objects.get(
+            coupon=coupon,
+            customer=Customer.objects.get(user__username=username),
+        )
+        self.assertEqual(checkout_usage.order, created_order)
+
+        cart.refresh_from_db()
+        self.assertFalse(cart.is_active)
