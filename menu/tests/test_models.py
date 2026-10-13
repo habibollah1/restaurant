@@ -789,3 +789,38 @@ class CouponUsageModelTest(TestCase):
             CouponUsage.objects.filter(pk=usage.pk).exists()
         )
 
+
+class CommentUserDeletionModelTest(TestCase):
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+
+        self.user = User.objects.create_user(
+            username="commentdeletionuser",
+            email="commentdeletion@example.com",
+            password="testpassword123",
+        )
+
+        self.category = Category.objects.create(name="Comment Deletion Category")
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Comment Deletion Food",
+            description="Food description",
+            price=Decimal("100.00"),
+        )
+
+    def test_comment_user_is_set_to_null_when_user_is_deleted(self):
+        comment = Comment.objects.create(
+            food=self.food,
+            user=self.user,
+            name=self.user.username,
+            body="User deletion test",
+        )
+
+        self.user.delete()
+        comment.refresh_from_db()
+
+        self.assertIsNone(comment.user)
+        self.assertTrue(Comment.objects.filter(pk=comment.pk).exists())

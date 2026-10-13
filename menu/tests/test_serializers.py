@@ -13,6 +13,7 @@ from menu.models import (
     CouponUsage,
     Customer,
     Food,
+    Comment,
     Order,
     OrderItem,
 )
@@ -20,6 +21,8 @@ from menu.models import (
 from menu.serializers import (
     CartItemSerializer,
     CartSerializer,
+    CommentSerializer,
+    RecursiveCommentSerializer,
     CouponSerializer,
     CategorySerializer,
     FoodWriteSerializer,
@@ -1537,3 +1540,175 @@ class CouponSerializerTest(TestCase):
 
         self.assertFalse(serializer.is_valid())
         self.assertIn("expiration_date", serializer.errors)
+
+class CommentSerializerTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="commentserializeruser",
+            email="commentserializeruser@example.com",
+            password="testpassword123",
+        )
+
+        self.category = Category.objects.create(
+            name="Serializer Comment Category",
+        )
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Serializer Comment Food",
+            description="Food description",
+            price=Decimal("100.00"),
+        )
+        self.other_food = Food.objects.create(
+            category=self.category,
+            name="Other Serializer Food",
+            description="Other food",
+            price=Decimal("80.00"),
+        )
+
+        self.factory = APIRequestFactory()
+        self.request = self.factory.post(
+            f"/foods/{self.food.id}/comments/",
+            format="json",
+        )
+        self.request.user = self.user
+
+    def test_comment_serializer_contains_expected_fields(self):
+        parent = Comment.objects.create(
+            food=self.food,
+            user=self.user,
+            name=self.user.username,
+            body="Parent",
+            status=Comment.COMMENT_STATUS_APPROVED,
+        )
+        serializer = CommentSerializer(parent)
+
+        self.assertEqual(
+            set(serializer.data.keys()),
+            {
+                "id",
+                "food",
+                "user",
+                "name",
+                "body",
+                "status",
+                "to",
+                "datetime_created",
+                "replies",
+            },
+        )
+
+    def test_comment_serializer_creates_root_comment_with_context(self):
+        serializer = CommentSerializer(
+            data={"body": "Great pizza"},
+            context={
+                "request": self.request,
+                "food_pk": self.food.id,
+            },
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        comment = serializer.save()
+
+        self.assertEqual(comment.food, self.food)
+        self.assertEqual(comment.user, self.user)
+        self.assertEqual(comment.name, self.user.username)
+        self.assertEqual(comment.body, "Great pizza")
+        self.assertEqual(comment.status, Comment.COMMENT_STATUS_WAITING)
+
+    def test_comment_serializer_requires_body(self):
+        serializer = CommentSerializer(
+            data={"name": "Ignored Name"},
+            context={
+                "request": self.request,
+                "food_pk": self.food.id,
+            },
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("body", serializer.errors)
+
+    def test_comment_serializer_creates_reply_to_same_food(self):
+        parent = Comment.objects.create(
+            food=self.food,
+            user=self.user,
+            name=self.user.username,
+            body="Parent comment",
+            status=Comment.COMMENT_STATUS_APPROVED,
+        )
+
+        serializer = CommentSerializer(
+            data={
+                "body": "Reply body",
+                "to": parent.id,
+            },
+            context={
+                "request": self.request,
+                "food_pk": self.food.id,
+            },
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        reply = serializer.save()
+
+        self.assertEqual(reply.food, self.food)
+        self.assertEqual(reply.to, parent)
+        self.assertEqual(reply.status, Comment.COMMENT_STATUS_WAITING)
+
+    def test_comment_serializer_rejects_reply_to_other_food(self):
+        parent = Comment.objects.create(
+            food=self.other_food,
+            user=self.user,
+            name=self.user.username,
+            body="Parent on another food",
+            status=Comment.COMMENT_STATUS_APPROVED,
+        )
+
+        serializer = CommentSerializer(
+            data={
+                "body": "Invalid reply",
+                "to": parent.id,
+            },
+            context={
+                "request": self.request,
+                "food_pk": self.food.id,
+            },
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+    def test_comment_serializer_body_and_to_are_writable(self):
+        serializer = CommentSerializer()
+
+        self.assertTrue(serializer.fields["body"].read_only is False)
+        self.assertTrue(serializer.fields["to"].read_only is False)
+
+        self.assertTrue(serializer.fields["name"].read_only is True)
+        self.assertTrue(serializer.fields["status"].read_only is True)
+        self.assertTrue(serializer.fields["user"].read_only is True)
+        self.assertTrue(serializer.fields["food"].read_only is True)
+
+
+class RecursiveCommentSerializerTest(TestCase):
+
+    def test_recursive_serializer_returns_nested_replies(self):
+        parent = Comment(
+            name="Parent",
+            body="Parent body",
+        )
+        child = Comment(
+            name="Child",
+            body="Child body",
+        )
+        parent._comment_replies = [child]
+
+        serializer = RecursiveCommentSerializer(parent)
+
+        self.assertEqual(serializer.data["name"], "Parent")
+        self.assertEqual(serializer.data["replies"][0]["name"], "Child")
+        self.assertEqual(serializer.data["replies"][0]["replies"], [])
