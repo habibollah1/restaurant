@@ -2,6 +2,10 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
+from django.utils import timezone
+from datetime import timedelta
+
+from rest_framework_simplejwt.tokens import AccessToken
 
 from menu.models import Customer
 
@@ -237,3 +241,121 @@ class CustomUserCustomerModelTest(TestCase):
         self.assertEqual(self.customer.address, "Tehran, Iran")
         self.assertEqual(self.customer.coordinates, "35.7, 51.4")
 ''
+
+
+class JWTAuthenticationHardeningTests (TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def _register_and_login(self):
+        username = "jwt-hardening-user"
+
+        registration_response = self.client.post(
+            "/auth/users/",
+            {
+                "username": username,
+                "email": f"{username}@example.com",
+                "password": "StrongPass123!",
+                "first_name": "JWT",
+                "last_name": "User",
+                "address": "Tehran, Iran",
+            },
+            format="json",
+        )
+        self.assertEqual(
+            registration_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        token_response = self.client.post(
+            "/auth/jwt/create/",
+            {
+                "username": username,
+                "password": "StrongPass123!",
+            },
+            format="json",
+        )
+        self.assertEqual(
+            token_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertIn("access", token_response.data)
+
+        return username, token_response.data["access"]
+
+    def test_jwt_authentication_rejects_expired_access_token(self):
+        username, valid_token = self._register_and_login()
+
+        user = User.objects.get(username=username)
+        expired_token = AccessToken.for_user(user)
+        expired_token.set_exp(
+            from_time=timezone.now() - timedelta(days=2),
+            lifetime=timedelta(hours=1),
+        )
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"JWT {expired_token}"
+        )
+
+        response = self.client.get("/auth/users/me/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_jwt_authentication_rejects_tampered_signature(self):
+        username, valid_token = self._register_and_login()
+
+        parts = valid_token.split(".")
+        self.assertEqual(len(parts), 3)
+
+        signature = parts[2]
+        replacement = "a" if signature[-1] != "a" else "b"
+        tampered_token = f"{parts[0]}.{parts[1]}.{signature[:-1]}{replacement}"
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"JWT {tampered_token}"
+        )
+
+        response = self.client.get("/auth/users/me/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_jwt_authentication_rejects_wrong_authorization_scheme(self):
+        username, valid_token = self._register_and_login()
+
+        for scheme in ("Bearer", "Token"):
+            with self.subTest(scheme=scheme):
+                self.client.credentials(
+                    HTTP_AUTHORIZATION=f"{scheme} {valid_token}"
+                )
+
+                response = self.client.get("/auth/users/me/")
+
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+
+    def test_jwt_authentication_rejects_inactive_user(self):
+        username, valid_token = self._register_and_login()
+
+        user = User.objects.get(username=username)
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"JWT {valid_token}"
+        )
+
+        response = self.client.get("/auth/users/me/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
