@@ -14,20 +14,48 @@ from datetime import timedelta
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
+
+def env_str(name, default=None, required=False):
+    value = os.getenv(name, default)
+    if required and (value is None or str(value).strip() == ""):
+        raise ImproperlyConfigured(
+            f"Missing required environment variable: {name}"
+        )
+    return value if value is not None else ""
+
+
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    value = value.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(
+        f"Invalid boolean value for environment variable {name}: {value}"
+    )
+
+
+def env_list(name, default=""):
+    value = os.getenv(name, default)
+    return [item.strip() for item in value.split(",") if item.strip()]
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# These values must be supplied through environment variables.
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-))*58_u=sq%qx6t-nbtv1qxudbr^$tbvw+d2vq5zicq5z1^oy+'
+SECRET_KEY = env_str("DJANGO_SECRET_KEY", required=True)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = env_bool("DJANGO_DEBUG", False)
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 
 
@@ -135,8 +163,8 @@ import socket
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication', 
-        ), 
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        ),
 }
 
 SIMPLE_JWT = {
@@ -156,13 +184,13 @@ ip = socket.gethostbyname(socket.gethostname())
 INTERNAL_IPS += [ip[:-1] + '1']
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',  
-        'NAME': 'restaurant',  
-        'USER': 'root',  
-        'PASSWORD': 'Mypassword1',  
-        'HOST': 'db',
-        'PORT': '3306',
+    "default": {
+        "ENGINE": env_str("DJANGO_DATABASE_ENGINE", "django.db.backends.mysql"),
+        "NAME": env_str("DJANGO_DATABASE_NAME", required=True),
+        "USER": env_str("DJANGO_DATABASE_USER", required=True),
+        "PASSWORD": env_str("DJANGO_DATABASE_PASSWORD", required=True),
+        "HOST": env_str("DJANGO_DATABASE_HOST", "db"),
+        "PORT": env_str("DJANGO_DATABASE_PORT", "3306"),
     }
 }
 
