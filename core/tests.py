@@ -4,8 +4,12 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from django.utils import timezone
 from datetime import timedelta
-
+from django.core.cache import cache
+from django.test import override_settings
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.tokens import AccessToken
+from unittest.mock import patch
+from rest_framework.throttling import ScopedRateThrottle
 
 from menu.models import Customer
 
@@ -359,3 +363,194 @@ class JWTAuthenticationHardeningTests (TestCase):
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
+
+
+class AuthThrottlingTests(TestCase):
+
+    TEST_THROTTLE_RATES = {
+        "register": "1/minute",
+        "login": "1/minute",
+        "password_reset": "1/minute",
+        "activation": "1/minute",
+        "token_refresh": "1/minute",
+        "token_verify": "1/minute",
+    }
+
+    def setUp(self):
+        self.client = APIClient()
+        cache.clear()
+
+        self.throttle_rates_patcher = patch.object(
+            ScopedRateThrottle,
+            "THROTTLE_RATES",
+            self.TEST_THROTTLE_RATES,
+        )
+        self.throttle_rates_patcher.start()
+        self.addCleanup(self.throttle_rates_patcher.stop)
+
+    def create_user(
+        self,
+        username="throttle_user",
+        email="throttle@example.com",
+        password="StrongPassword123!",
+    ):
+        return User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+        )
+
+    def assert_throttled(self, first_response, second_response):
+        self.assertNotEqual(
+            first_response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "The first request should not be throttled.",
+        )
+
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            (
+                "The second request should be throttled. "
+                f"First response: {first_response.status_code}, "
+                f"second response: {second_response.status_code}"
+            ),
+        )
+
+    def test_registration_throttle(self):
+        payload = {
+            "username": "new_throttle_user",
+            "email": "new_throttle@example.com",
+            "password": "StrongPassword123!",
+            "address": "Test address",
+        }
+
+        first_response = self.client.post(
+            "/auth/users/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/users/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    def test_login_throttle(self):
+        self.create_user()
+
+        payload = {
+            "username": "throttle_user",
+            "password": "StrongPassword123!",
+        }
+
+        first_response = self.client.post(
+            "/auth/jwt/create/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/jwt/create/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    @override_settings(
+        DJOSER={
+            "PASSWORD_RESET_CONFIRM_URL": "password/reset/confirm/{uid}/{token}",
+        },
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_password_reset_throttle(self):
+        self.create_user()
+
+        payload = {
+            "email": "throttle@example.com",
+        }
+
+        first_response = self.client.post(
+            "/auth/users/reset_password/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/users/reset_password/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    def test_resend_activation_throttle(self):
+        user = self.create_user()
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        payload = {
+            "email": "throttle@example.com",
+        }
+
+        first_response = self.client.post(
+            "/auth/users/resend_activation/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/users/resend_activation/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    def test_token_refresh_throttle(self):
+        user = self.create_user()
+        refresh_token = RefreshToken.for_user(user)
+
+        payload = {
+            "refresh": str(refresh_token),
+        }
+
+        first_response = self.client.post(
+            "/auth/jwt/refresh/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/jwt/refresh/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    def test_token_verify_throttle(self):
+        user = self.create_user()
+        access_token = AccessToken.for_user(user)
+
+        payload = {
+            "token": str(access_token),
+        }
+
+        first_response = self.client.post(
+            "/auth/jwt/verify/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/jwt/verify/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
