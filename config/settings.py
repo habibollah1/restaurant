@@ -106,6 +106,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'django_filters',
     'djoser',
 
@@ -219,20 +220,30 @@ REST_FRAMEWORK = {
             'THROTTLE_TOKEN_VERIFY_RATE',
             '30/minute',
         ),
+        'token_blacklist': env_str(
+            'THROTTLE_TOKEN_BLACKLIST_RATE',
+            '10/minute',
+        ),
     },
 }
 
 
 SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('JWT',),
-    'ACCESS_TOKEN_LIFETIME': timedelta(days=1)
+
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
 }
 
 DJOSER = {
     'SERIALIZERS': {
         'user_create': 'core.serializers.UserCreateSerializer',
         'current_user': 'core.serializers.UserSerializer',
-    }
+    },
+    'PASSWORD_RESET_CONFIRM_URL': 'password-reset/{uid}/{token}',
 }
 
 # tricks to have debug toolbar when developing with docker

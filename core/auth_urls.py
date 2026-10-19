@@ -1,11 +1,13 @@
 from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenBlacklistView
 
 from .auth_throttling import (
     ThrottledUserViewSet,
     ThrottledTokenObtainPairView,
     ThrottledTokenRefreshView,
     ThrottledTokenVerifyView,
+    ThrottledTokenBlacklistView,
 )
 
 router = DefaultRouter()
@@ -27,6 +29,11 @@ urlpatterns = [
         r"^jwt/verify/?$",
         ThrottledTokenVerifyView.as_view(),
         name="jwt-verify",
+    ),
+    re_path(
+        r"^jwt/logout/?$",
+        TokenBlacklistView.as_view(),
+        name="jwt-logout",
     ),
 ]
 

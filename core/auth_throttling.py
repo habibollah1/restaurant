@@ -1,6 +1,12 @@
 from djoser.views import UserViewSet
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView, TokenVerifyView
+
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+    TokenVerifyView,
+    TokenBlacklistView,
+)
 
 
 class ThrottledUserViewSet(UserViewSet):
@@ -48,3 +54,7 @@ class ThrottledTokenRefreshView(ScopedJWTThrottleMixin, TokenRefreshView,):
 
 class ThrottledTokenVerifyView(ScopedJWTThrottleMixin, TokenVerifyView):
     throttle_scope = "token_verify"
+
+
+class ThrottledTokenBlacklistView(ScopedJWTThrottleMixin, TokenBlacklistView):
+    throttle_scope = "token_blacklist"

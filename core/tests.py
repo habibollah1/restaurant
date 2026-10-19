@@ -554,3 +554,90 @@ class AuthThrottlingTests(TestCase):
         )
 
         self.assert_throttled(first_response, second_response)
+
+
+
+class JWTRefreshRotationTests(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+
+        self.user = User.objects.create_user(
+            username="jwt_rotation_user",
+            email="jwt_rotation@example.com",
+            password="StrongPassword123!",
+        )
+
+    def obtain_refresh_token(self):
+        response = self.client.post(
+            "/auth/jwt/create/",
+            {
+                "username": "jwt_rotation_user",
+                "password": "StrongPassword123!",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("refresh", response.data)
+        self.assertIn("access", response.data)
+
+        return response.data["refresh"]
+
+    def test_refresh_token_rotation_blacklists_old_token(self):
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+        )
+
+        old_refresh = self.obtain_refresh_token()
+        old_token = RefreshToken(old_refresh)
+        old_jti = old_token["jti"]
+
+        first_response = self.client.post(
+            "/auth/jwt/refresh/",
+            {"refresh": old_refresh},
+            format="json",
+        )
+
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertIn("access", first_response.data)
+        self.assertIn("refresh", first_response.data)
+
+        new_refresh = first_response.data["refresh"]
+
+        self.assertNotEqual(old_refresh, new_refresh)
+
+        self.assertTrue(
+            BlacklistedToken.objects.filter(
+                token__jti=old_jti
+            ).exists()
+        )
+
+        old_token_response = self.client.post(
+            "/auth/jwt/refresh/",
+            {"refresh": old_refresh},
+            format="json",
+        )
+
+        self.assertEqual(
+            old_token_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        new_token_response = self.client.post(
+            "/auth/jwt/refresh/",
+            {"refresh": new_refresh},
+            format="json",
+        )
+
+        self.assertEqual(
+            new_token_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertIn("access", new_token_response.data)
+        self.assertIn("refresh", new_token_response.data)

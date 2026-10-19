@@ -1,5 +1,3 @@
-# from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerializer
-# from djoser.serializers import UserSerializer as DjoserUserSerializer
 from django.db import transaction
 from rest_framework import serializers
 from djoser.serializers import UserCreateSerializer as DjoserUserCreateSerializer
