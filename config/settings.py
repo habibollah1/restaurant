@@ -189,12 +189,39 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 INTERNAL_IPS = ['127.0.0.1', ]
 import socket
 
-# settings.py
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ],
+
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': env_str('THROTTLE_ANON_RATE', '60/minute'),
+        'user': env_str('THROTTLE_USER_RATE', '120/minute'),
+
+        'register': env_str('THROTTLE_REGISTER_RATE', '5/hour'),
+        'login': env_str('THROTTLE_LOGIN_RATE', '5/minute'),
+        'password_reset': env_str(
+            'THROTTLE_PASSWORD_RESET_RATE',
+            '3/hour',
+        ),
+        'activation': env_str('THROTTLE_ACTIVATION_RATE', '5/hour'),
+
+        'token_refresh': env_str(
+            'THROTTLE_TOKEN_REFRESH_RATE',
+            '10/minute',
+        ),
+        'token_verify': env_str(
+            'THROTTLE_TOKEN_VERIFY_RATE',
+            '30/minute',
+        ),
+    },
 }
+
 
 SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('JWT',),
