@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from datetime import timedelta
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -82,16 +83,49 @@ SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", False)
 SECURE_CONTENT_TYPE_NOSNIFF = env_bool("DJANGO_SECURE_CONTENT_TYPE_NOSNIFF", True)
 SECURE_REFERRER_POLICY = env_str("DJANGO_SECURE_REFERRER_POLICY", "same-origin")
 
+if SECURE_HSTS_PRELOAD:
+    if SECURE_HSTS_SECONDS < 31536000:
+        raise ImproperlyConfigured(
+            "HSTS preload requires at least 31536000 seconds"
+        )
+
+    if not SECURE_HSTS_INCLUDE_SUBDOMAINS:
+        raise ImproperlyConfigured(
+            "HSTS preload requires "
+            "SECURE_HSTS_INCLUDE_SUBDOMAINS=True"
+        )
+    
+
 _proxy_ssl_header = env_str("DJANGO_SECURE_PROXY_SSL_HEADER", "")
+
 if _proxy_ssl_header:
     _proxy_parts = _proxy_ssl_header.split(",")
-    if len(_proxy_parts) != 2 or not all(part.strip() for part in _proxy_parts):
+
+    if len(_proxy_parts) != 2:
         raise ImproperlyConfigured(
-            "DJANGO_SECURE_PROXY_SSL_HEADER must be 'HTTP_X_FORWARDED_PROTO,https'"
+            "DJANGO_SECURE_PROXY_SSL_HEADER must contain "
+            "a header name and a value"
         )
-    SECURE_PROXY_SSL_HEADER = (_proxy_parts[0].strip(), _proxy_parts[1].strip())
+
+    header_name, header_value = (
+        part.strip() for part in _proxy_parts
+    )
+
+    if not re.fullmatch(r"HTTP_[A-Z0-9_]+", header_name):
+        raise ImproperlyConfigured(
+            "Invalid proxy header name. "
+            "Expected format: HTTP_X_FORWARDED_PROTO"
+        )
+
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", header_value):
+        raise ImproperlyConfigured(
+            "Invalid proxy header value"
+        )
+
+    SECURE_PROXY_SSL_HEADER = (header_name, header_value)
 else:
     SECURE_PROXY_SSL_HEADER = None
+    
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
