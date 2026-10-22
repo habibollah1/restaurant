@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 from django.utils import timezone
 from datetime import timedelta
 from django.core.cache import cache
@@ -9,7 +9,7 @@ from django.test import override_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.tokens import AccessToken
 from unittest.mock import patch
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 
 from menu.models import Customer
 
@@ -374,6 +374,9 @@ class AuthThrottlingTests(TestCase):
         "activation": "1/minute",
         "token_refresh": "1/minute",
         "token_verify": "1/minute",
+        "set_password": "1/minute",
+        "username_reset": "1/minute",
+        "token_blacklist": "1/minute",
     }
 
     def setUp(self):
@@ -555,6 +558,102 @@ class AuthThrottlingTests(TestCase):
 
         self.assert_throttled(first_response, second_response)
 
+    def test_set_password_throttle(self):
+        user = self.create_user()
+        self.client.force_authenticate(user=user)
+
+        payload = {
+            "current_password": "StrongPassword123!",
+            "new_password": "AnotherStrongPass123!",
+        }
+
+        first_response = self.client.post(
+            "/auth/users/set_password/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/users/set_password/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    @override_settings(
+        DJOSER={
+            "USERNAME_RESET_CONFIRM_URL": "username/reset/confirm/{uid}/{token}",
+        },
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_username_reset_actions_share_throttle(self):
+        self.create_user()
+
+        first_response = self.client.post(
+            "/auth/users/reset_username/",
+            {"email": "throttle@example.com"},
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/users/reset_username_confirm/",
+            {
+                "uid": "invalid",
+                "token": "invalid",
+                "new_username": "throttled_new_name",
+            },
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+    def test_token_blacklist_throttle(self):
+        user = self.create_user()
+        refresh_token = RefreshToken.for_user(user)
+
+        payload = {
+            "refresh": str(refresh_token),
+        }
+
+        first_response = self.client.post(
+            "/auth/jwt/logout/",
+            payload,
+            format="json",
+        )
+
+        second_response = self.client.post(
+            "/auth/jwt/logout/",
+            payload,
+            format="json",
+        )
+
+        self.assert_throttled(first_response, second_response)
+
+
+class ThrottleClientIdentTests(SimpleTestCase):
+
+    def test_same_remote_addr_ignores_different_forwarded_for(self):
+        factory = APIRequestFactory()
+        throttle = AnonRateThrottle()
+
+        first_request = factory.post(
+            "/auth/jwt/create/",
+            REMOTE_ADDR="10.0.0.5",
+            HTTP_X_FORWARDED_FOR="1.1.1.1",
+        )
+        second_request = factory.post(
+            "/auth/jwt/create/",
+            REMOTE_ADDR="10.0.0.5",
+            HTTP_X_FORWARDED_FOR="8.8.8.8",
+        )
+
+        first_ident = throttle.get_ident(first_request)
+        second_ident = throttle.get_ident(second_request)
+
+        self.assertEqual(first_ident, "10.0.0.5")
+        self.assertEqual(second_ident, "10.0.0.5")
+        self.assertEqual(first_ident, second_ident)
 
 
 class JWTRefreshRotationTests(TestCase):
@@ -641,3 +740,190 @@ class JWTRefreshRotationTests(TestCase):
 
         self.assertIn("access", new_token_response.data)
         self.assertIn("refresh", new_token_response.data)
+
+
+class JWTLogoutTests(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        cache.clear()
+
+    def create_user(
+        self,
+        username="jwt_logout_user",
+        email="jwt_logout@example.com",
+        password="StrongPassword123!",
+    ):
+        return User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+        )
+
+    def obtain_token_pair(self, username, password):
+        response = self.client.post(
+            "/auth/jwt/create/",
+            {
+                "username": username,
+                "password": password,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("refresh", response.data)
+        self.assertIn("access", response.data)
+        return response.data
+
+    def test_logout_blacklists_refresh_token(self):
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+        )
+
+        self.create_user()
+        tokens = self.obtain_token_pair(
+            "jwt_logout_user",
+            "StrongPassword123!",
+        )
+        refresh = tokens["refresh"]
+        refresh_jti = RefreshToken(refresh)["jti"]
+
+        response = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": refresh},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            BlacklistedToken.objects.filter(token__jti=refresh_jti).exists()
+        )
+
+    def test_refresh_is_rejected_after_logout(self):
+        self.create_user()
+        tokens = self.obtain_token_pair(
+            "jwt_logout_user",
+            "StrongPassword123!",
+        )
+        refresh = tokens["refresh"]
+
+        logout_response = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": refresh},
+            format="json",
+        )
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+
+        refresh_response = self.client.post(
+            "/auth/jwt/refresh/",
+            {"refresh": refresh},
+            format="json",
+        )
+        self.assertEqual(
+            refresh_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_logout_again_with_same_refresh_is_rejected(self):
+        self.create_user()
+        tokens = self.obtain_token_pair(
+            "jwt_logout_user",
+            "StrongPassword123!",
+        )
+        refresh = tokens["refresh"]
+
+        first_logout = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": refresh},
+            format="json",
+        )
+        self.assertEqual(first_logout.status_code, status.HTTP_200_OK)
+
+        second_logout = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": refresh},
+            format="json",
+        )
+        self.assertEqual(
+            second_logout.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_logout_rejects_invalid_refresh_token(self):
+        response = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": "not-a-valid-refresh-token"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_logout_rejects_expired_refresh_token(self):
+        user = self.create_user()
+        expired_refresh = RefreshToken.for_user(user)
+        expired_refresh.set_exp(
+            from_time=timezone.now() - timedelta(days=2),
+            lifetime=timedelta(hours=1),
+        )
+
+        response = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": str(expired_refresh)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_logout_does_not_affect_another_users_refresh_token(self):
+        self.create_user(
+            username="jwt_logout_user_a",
+            email="jwt_logout_a@example.com",
+        )
+        self.create_user(
+            username="jwt_logout_user_b",
+            email="jwt_logout_b@example.com",
+        )
+
+        tokens_a = self.obtain_token_pair(
+            "jwt_logout_user_a",
+            "StrongPassword123!",
+        )
+        tokens_b = self.obtain_token_pair(
+            "jwt_logout_user_b",
+            "StrongPassword123!",
+        )
+
+        logout_a = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": tokens_a["refresh"]},
+            format="json",
+        )
+        self.assertEqual(logout_a.status_code, status.HTTP_200_OK)
+
+        refresh_b = self.client.post(
+            "/auth/jwt/refresh/",
+            {"refresh": tokens_b["refresh"]},
+            format="json",
+        )
+        self.assertEqual(refresh_b.status_code, status.HTTP_200_OK)
+        self.assertIn("access", refresh_b.data)
+        self.assertIn("refresh", refresh_b.data)
+
+    def test_access_token_remains_valid_after_logout(self):
+        self.create_user()
+        tokens = self.obtain_token_pair(
+            "jwt_logout_user",
+            "StrongPassword123!",
+        )
+
+        logout_response = self.client.post(
+            "/auth/jwt/logout/",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"JWT {tokens['access']}"
+        )
+        me_response = self.client.get("/auth/users/me/")
+        self.assertEqual(me_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_response.data["username"], "jwt_logout_user")
+

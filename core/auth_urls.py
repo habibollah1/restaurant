@@ -1,6 +1,5 @@
 from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenBlacklistView
 
 from .auth_throttling import (
     ThrottledUserViewSet,
@@ -32,7 +31,7 @@ urlpatterns = [
     ),
     re_path(
         r"^jwt/logout/?$",
-        TokenBlacklistView.as_view(),
+        ThrottledTokenBlacklistView.as_view(),
         name="jwt-logout",
     ),
 ]

@@ -238,6 +238,8 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
 
+    'NUM_PROXIES': 0,
+
     'DEFAULT_THROTTLE_RATES': {
         'anon': env_str('THROTTLE_ANON_RATE', '60/minute'),
         'user': env_str('THROTTLE_USER_RATE', '120/minute'),
@@ -260,6 +262,18 @@ REST_FRAMEWORK = {
         ),
         'token_blacklist': env_str(
             'THROTTLE_TOKEN_BLACKLIST_RATE',
+            '10/minute',
+        ),
+        'set_password': env_str(
+            'THROTTLE_SET_PASSWORD_RATE',
+            '5/minute',
+        ),
+        'username_reset': env_str(
+            'THROTTLE_USERNAME_RESET_RATE',
+            '3/hour',
+        ),
+        'apply_coupon': env_str(
+            'THROTTLE_APPLY_COUPON_RATE',
             '10/minute',
         ),
     },

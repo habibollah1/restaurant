@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework import status, mixins
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from collections import defaultdict
 from django.db import transaction
 
@@ -169,6 +170,13 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
         if self.action == 'create':
             return [AllowAny()]
         return [IsCartOwnerOrGuest()]
+
+    def get_throttles(self):
+        throttles = super().get_throttles()
+        if getattr(self, 'action', None) == 'apply_coupon':
+            self.throttle_scope = 'apply_coupon'
+            throttles.append(ScopedRateThrottle())
+        return throttles
 
     def get_queryset(self):
         if self.request.user.is_authenticated:

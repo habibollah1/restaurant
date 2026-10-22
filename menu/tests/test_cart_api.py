@@ -1,9 +1,13 @@
 from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
+from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 from django.contrib.auth import get_user_model
 from datetime import timedelta
 from django.utils import timezone
+from django.core.cache import cache
+from unittest.mock import patch
 
 from menu.models import Cart, CartItem, CouponUsage, Food, Category, Customer, Coupon
 
@@ -1509,6 +1513,95 @@ class AuthenticatedCartAPITest(TestCase):
                 coupon=second_coupon,
                 customer=self.customer
             ).exists()
+        )
+
+
+class ApplyCouponThrottlingTests(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        cache.clear()
+
+        self.throttle_rates_patcher = patch.object(
+            ScopedRateThrottle,
+            "THROTTLE_RATES",
+            {"apply_coupon": "1/minute"},
+        )
+        self.throttle_rates_patcher.start()
+        self.addCleanup(self.throttle_rates_patcher.stop)
+
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="couponthrottleuser",
+            email="couponthrottle@example.com",
+            password="TestPass123!",
+        )
+        self.customer = Customer.objects.create(
+            user=self.user,
+            address="Test Address",
+        )
+        self.category = Category.objects.create(
+            name="Pizza",
+            description="Pizza category",
+        )
+        self.food = Food.objects.create(
+            category=self.category,
+            name="Margherita Pizza",
+            description="Classic pizza",
+            price="100.00",
+        )
+
+    def test_apply_coupon_throttle(self):
+        self.client.force_authenticate(user=self.user)
+
+        cart_response = self.client.get("/carts/current/")
+        self.assertEqual(cart_response.status_code, status.HTTP_200_OK)
+        cart_id = cart_response.data["id"]
+
+        self.client.post(
+            f"/carts/{cart_id}/items/",
+            {"food": self.food.id, "quantity": 2},
+            format="json",
+        )
+
+        coupon = Coupon.objects.create(
+            code="SAVE20",
+            discount=20,
+            discount_type="percent",
+            expiration_date=timezone.now() + timedelta(days=7),
+            minimum_purchase=Decimal("100.00"),
+            max_usage=10,
+            active=True,
+        )
+
+        first_response = self.client.post(
+            f"/carts/{cart_id}/apply_coupon/",
+            {"code": coupon.code},
+            format="json",
+        )
+        second_response = self.client.post(
+            f"/carts/{cart_id}/apply_coupon/",
+            {"code": coupon.code},
+            format="json",
+        )
+
+        self.assertNotEqual(
+            first_response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "The first request should not be throttled.",
+        )
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            (
+                "The second request should be throttled. "
+                f"First response: {first_response.status_code}, "
+                f"second response: {second_response.status_code}"
+            ),
         )
 
     

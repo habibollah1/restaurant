@@ -21,6 +21,9 @@ class ThrottledUserViewSet(UserViewSet):
         "resend_activation": "activation",
         "reset_password": "password_reset",
         "reset_password_confirm": "password_reset",
+        "set_password": "set_password",
+        "reset_username": "username_reset",
+        "reset_username_confirm": "username_reset",
     }
 
     def get_throttles(self):
