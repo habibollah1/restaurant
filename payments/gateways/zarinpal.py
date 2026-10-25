@@ -114,7 +114,12 @@ class ZarinpalGateway:
 
         result = self._post(self.request_url, payload)
 
-        data = result.get("data") or {}
+        data = result.get("data")
+
+        if not isinstance(data, dict):
+            raise ZarinpalError(
+                "Unexpected payment request response from Zarinpal."
+            )
 
         if data.get("code") != 100:
             errors = result.get("errors") or {}
@@ -148,7 +153,13 @@ class ZarinpalGateway:
 
         result = self._post(self.verify_url, payload)
 
-        data = result.get("data") or {}
+        data = result.get("data")
+
+        if not isinstance(data, dict):
+            raise ZarinpalError(
+                "Unexpected payment verification response from Zarinpal."
+            )
+
         code = data.get("code")
 
         if code not in (100, 101):
