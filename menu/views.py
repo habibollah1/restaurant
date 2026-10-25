@@ -109,10 +109,12 @@ class CommentViewSet(ModelViewSet):
 
         # برای مشاهده یک کامنت مشخص
         if self.request.method == 'GET':
-            return Comment.objects.filter(
-                food_id=food_pk,
-                status=Comment.COMMENT_STATUS_APPROVED
-            )
+            queryset = Comment.objects.filter(food_id=food_pk)
+            if not self.request.user.is_staff:
+                queryset = queryset.filter(
+                    status=Comment.COMMENT_STATUS_APPROVED
+                )
+            return queryset
 
         # create comment
         if self.request.method == 'POST':

@@ -122,6 +122,57 @@ class CommentAPITest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_unauthenticated_user_cannot_retrieve_non_approved_comment(self):
+        response = self.client.get(
+            f"/foods/{self.food.id}/comments/{self.waiting_comment.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_admin_can_retrieve_waiting_comment(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(
+            f"/foods/{self.food.id}/comments/{self.waiting_comment.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["body"], "Waiting comment")
+        self.assertEqual(
+            response.data["status"],
+            Comment.COMMENT_STATUS_WAITING,
+        )
+
+    def test_admin_can_retrieve_not_approved_comment(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(
+            f"/foods/{self.food.id}/comments/{self.not_approved_comment.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["body"], "Not approved comment")
+        self.assertEqual(
+            response.data["status"],
+            Comment.COMMENT_STATUS_NOT_APPROVED,
+        )
+
+    def test_admin_cannot_retrieve_comment_from_another_food(self):
+        other_food_comment = Comment.objects.create(
+            food=self.other_food,
+            user=self.user,
+            name=self.user.username,
+            body="Comment on other food",
+            status=Comment.COMMENT_STATUS_WAITING,
+        )
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(
+            f"/foods/{self.food.id}/comments/{other_food_comment.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_authenticated_user_can_create_comment_with_waiting_status(self):
         self.client.force_authenticate(user=self.user)
 
