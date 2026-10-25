@@ -8,6 +8,7 @@ class Payment(models.Model):
         SUCCESS = "success", "موفق"
         FAILED = "failed", "ناموفق"
         CANCELED = "canceled", "لغوشده"
+        DUPLICATE = "duplicate", "تکراری"
 
     class Gateway(models.TextChoices):
         ZARINPAL = "zarinpal", "زرین‌پال"
