@@ -65,6 +65,10 @@ SECRET_KEY = env_str("DJANGO_SECRET_KEY", required=True)
 
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
+# Zarinpal payment gateway settings
+ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
+ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 # Environment-controlled production/security settings.
@@ -146,6 +150,7 @@ INSTALLED_APPS = [
 
     'menu',
     'core',
+    'payments',
 ]
 
 if DEBUG:

@@ -11,6 +11,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('menu.urls')),
     path('auth/', include('core.auth_urls')),
+    path('payments/', include('payments.urls')),
 ]
 
 if settings.DEBUG:

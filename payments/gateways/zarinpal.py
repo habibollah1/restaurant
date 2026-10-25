@@ -1,0 +1,164 @@
+
+from decimal import Decimal, InvalidOperation
+
+import requests
+from django.conf import settings
+
+
+class ZarinpalError(Exception):
+    """Raised when communication with Zarinpal fails."""
+
+
+class ZarinpalGateway:
+    TIMEOUT = (5, 15)
+
+    def __init__(self):
+        self.merchant_id = settings.ZARINPAL_MERCHANT_ID
+        self.sandbox = settings.ZARINPAL_SANDBOX
+
+        if self.sandbox:
+            base_url = "https://sandbox.zarinpal.com"
+            self.start_pay_url = (
+                "https://sandbox.zarinpal.com/pg/StartPay/"
+            )
+        else:
+            base_url = "https://payment.zarinpal.com"
+            self.start_pay_url = (
+                "https://www.zarinpal.com/pg/StartPay/"
+            )
+
+        self.request_url = (
+            f"{base_url}/pg/v4/payment/request.json"
+        )
+        self.verify_url = (
+            f"{base_url}/pg/v4/payment/verify.json"
+        )
+
+    def _validate_configuration(self):
+        if not self.merchant_id:
+            raise ZarinpalError(
+                "Zarinpal Merchant ID is not configured."
+            )
+
+    @staticmethod
+    def _to_rial(amount_toman):
+        try:
+            amount = Decimal(str(amount_toman))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ZarinpalError("Invalid payment amount.")
+
+        if not amount.is_finite() or amount <= 0:
+            raise ZarinpalError("Payment amount must be positive.")
+
+        amount_rial = amount * 10
+
+        if amount_rial != amount_rial.to_integral_value():
+            raise ZarinpalError(
+                "Payment amount cannot be converted to whole Rials."
+            )
+
+        return int(amount_rial)
+
+    @staticmethod
+    def _post(url, payload):
+        try:
+            response = requests.post(
+                url,
+                json=payload,
+                timeout=ZarinpalGateway.TIMEOUT,
+            )
+            response.raise_for_status()
+            result = response.json()
+
+        except requests.RequestException as exc:
+            raise ZarinpalError(
+                "Could not communicate with Zarinpal."
+            ) from exc
+
+        except ValueError as exc:
+            raise ZarinpalError(
+                "Zarinpal returned an invalid response."
+            ) from exc
+
+        if not isinstance(result, dict):
+            raise ZarinpalError(
+                "Unexpected response from Zarinpal."
+            )
+
+        return result
+
+    def request_payment(
+        self,
+        amount_toman,
+        callback_url,
+        description,
+        metadata=None,
+    ):
+        self._validate_configuration()
+
+        if not callback_url:
+            raise ZarinpalError("Callback URL is required.")
+
+        if not description:
+            raise ZarinpalError("Payment description is required.")
+
+        payload = {
+            "merchant_id": self.merchant_id,
+            "amount": self._to_rial(amount_toman),
+            "callback_url": callback_url,
+            "description": description,
+        }
+
+        if metadata:
+            payload["metadata"] = metadata
+
+        result = self._post(self.request_url, payload)
+
+        data = result.get("data") or {}
+
+        if data.get("code") != 100:
+            errors = result.get("errors") or {}
+            raise ZarinpalError(
+                f"Payment request failed: {errors or data}"
+            )
+
+        authority = data.get("authority")
+
+        if not authority:
+            raise ZarinpalError(
+                "Zarinpal did not return an authority."
+            )
+
+        return {
+            "authority": authority,
+            "payment_url": self.start_pay_url + authority,
+        }
+
+    def verify_payment(self, amount_toman, authority):
+        self._validate_configuration()
+
+        if not authority:
+            raise ZarinpalError("Authority is required.")
+
+        payload = {
+            "merchant_id": self.merchant_id,
+            "amount": self._to_rial(amount_toman),
+            "authority": authority,
+        }
+
+        result = self._post(self.verify_url, payload)
+
+        data = result.get("data") or {}
+        code = data.get("code")
+
+        if code not in (100, 101):
+            errors = result.get("errors") or {}
+            raise ZarinpalError(
+                f"Payment verification failed: {errors or data}"
+            )
+
+        return {
+            "code": code,
+            "ref_id": data.get("ref_id"),
+            "message": data.get("message"),
+        }
