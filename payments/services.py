@@ -168,6 +168,9 @@ def process_callback(authority, gateway_status):
     if not authority:
         raise PaymentError("Authority is required.")
 
+    if gateway_status not in ("OK", "NOK"):
+        raise PaymentError("Invalid gateway status.")
+
     try:
         payment = Payment.objects.get(authority=authority)
     except Payment.DoesNotExist:
