@@ -4,7 +4,12 @@ from django.utils import timezone
 
 from menu.models import Order
 from .models import Payment
-from .gateways.zarinpal import ZarinpalGateway, ZarinpalError
+from .gateways.zarinpal import (
+    ZarinpalGateway,
+    ZarinpalError,
+    ZarinpalTimeoutError,
+    ZarinpalConnectionError,
+)
 
 
 class PaymentError(Exception):
@@ -72,7 +77,7 @@ def start_payment(order_id, user):
     if Payment.objects.filter(
         order=order,
         status=Payment.Status.SUCCESS,
-    ).exists():
+        ).exists():
         raise PaymentAlreadyCompletedError(
             "A successful payment already exists for this order."
         )
@@ -134,6 +139,19 @@ def initiate_payment(order_id, user, callback_url):
             description=f"Payment for order #{payment.order_id}",
         )
 
+    except (ZarinpalTimeoutError, ZarinpalConnectionError,) as exc:
+        Payment.objects.filter(
+            pk=payment.pk,
+            status=Payment.Status.PENDING,
+        ).update(
+            failure_message=str(exc),
+        )
+
+        raise PaymentInitializationInProgressError(
+            "Payment initialization outcome is unknown. "
+            "Do not retry automatically."
+        ) from exc
+
     except ZarinpalError as exc:
         Payment.objects.filter(
             pk=payment.pk,
@@ -142,7 +160,6 @@ def initiate_payment(order_id, user, callback_url):
             status=Payment.Status.FAILED,
             failure_message=str(exc),
         )
-
         raise PaymentError(str(exc)) from exc
 
     with transaction.atomic():

@@ -9,6 +9,13 @@ class ZarinpalError(Exception):
     """Raised when communication with Zarinpal fails."""
 
 
+class ZarinpalTimeoutError(ZarinpalError):
+    """Raised when Zarinpal request times out."""
+
+class ZarinpalConnectionError(ZarinpalError):
+    """Raised when connection to Zarinpal is lost."""
+
+
 class ZarinpalGateway:
     TIMEOUT = (5, 15)
 
@@ -60,6 +67,19 @@ class ZarinpalGateway:
         return int(amount_rial)
 
     @staticmethod
+    def _normalize_code(code):
+        if isinstance(code, bool):
+            return None
+
+        if isinstance(code, int):
+            return code
+
+        if isinstance(code, str) and code.isdigit():
+            return int(code)
+
+        return None
+
+    @staticmethod
     def _post(url, payload):
         try:
             response = requests.post(
@@ -69,6 +89,18 @@ class ZarinpalGateway:
             )
             response.raise_for_status()
             result = response.json()
+
+        except requests.Timeout as exc:
+            raise ZarinpalTimeoutError(
+                "Zarinpal request timed out. "
+                "Payment outcome is unknown."
+            ) from exc
+
+        except requests.ConnectionError as exc:
+            raise ZarinpalConnectionError(
+                "Connection to Zarinpal was lost. "
+                "Payment outcome is unknown."
+            ) from exc
 
         except requests.RequestException as exc:
             raise ZarinpalError(
@@ -121,7 +153,9 @@ class ZarinpalGateway:
                 "Unexpected payment request response from Zarinpal."
             )
 
-        if data.get("code") != 100:
+        code = self._normalize_code(data.get("code"))
+
+        if code != 100:
             errors = result.get("errors") or {}
             raise ZarinpalError(
                 f"Payment request failed: {errors or data}"
@@ -160,7 +194,7 @@ class ZarinpalGateway:
                 "Unexpected payment verification response from Zarinpal."
             )
 
-        code = data.get("code")
+        code = self._normalize_code(data.get("code"))
 
         if code not in (100, 101):
             errors = result.get("errors") or {}
