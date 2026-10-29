@@ -7,8 +7,13 @@ from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 from django.utils.html import strip_tags
 
-from .models import Cart, CartItem, Category, Coupon, CouponUsage, Customer, \
+from .models import Cart, CartItem, Category, Coupon, Customer, \
         Food, Comment, Order, OrderItem
+from .coupons import (
+    count_active_coupon_holds,
+    customer_has_blocking_coupon_usage,
+    reserve_coupon_for_order,
+)
 
 
 def round_order_total_toman(amount):
@@ -61,13 +66,16 @@ class ApplyCouponSerializer(serializers.Serializer):
         if cart.customer is None:
             raise serializers.ValidationError('برای استفاده از کوپن باید وارد حساب خود شوید.')
 
-        if CouponUsage.objects.filter(coupon=coupon, customer=cart.customer).exists():
-            raise serializers.ValidationError('شما قبلاً از این کوپن استفاده کرده‌اید.')
+        if customer_has_blocking_coupon_usage(coupon, cart.customer):
+            raise serializers.ValidationError(
+                'شما قبلاً از این کوپن استفاده کرده‌اید یا رزرو فعالی دارید.'
+            )
 
         if coupon.max_usage > 0:
-            used = CouponUsage.objects.filter(coupon=coupon).count()
-            if used >= coupon.max_usage:
-                raise serializers.ValidationError('ظرفیت استفاده از این کوپن پر شده است.')
+            if count_active_coupon_holds(coupon) >= coupon.max_usage:
+                raise serializers.ValidationError(
+                    'ظرفیت استفاده از این کوپن پر شده است.'
+                )
         
         cart_total = sum(
             (item.quantity * item.food.final_price
@@ -537,19 +545,13 @@ class OrderCreateSerializer(serializers.Serializer):
             if subtotal < coupon.minimum_purchase:
                 raise serializers.ValidationError('Minimum purchase requirement is not met.')
 
-            usage = CouponUsage.objects.filter(
-                coupon=coupon,
-                customer=cart.customer
-            ).first()
-
-            if usage and usage.order_id is not None:
-                raise serializers.ValidationError('This coupon has already been used.')
+            if customer_has_blocking_coupon_usage(coupon, cart.customer):
+                raise serializers.ValidationError(
+                    'This coupon has already been used or reserved.'
+                )
 
             if coupon.max_usage > 0:
-                used_count = CouponUsage.objects.filter(
-                    coupon=coupon, order__isnull=False
-                ).count()
-                if used_count >= coupon.max_usage:
+                if count_active_coupon_holds(coupon) >= coupon.max_usage:
                     raise serializers.ValidationError('ظرفیت کوپن پر شده است.')
 
             if coupon.discount_type == Coupon.DISCOUNT_PERCENT:
@@ -585,14 +587,12 @@ class OrderCreateSerializer(serializers.Serializer):
         OrderItem.objects.bulk_create(order_items)
 
         if coupon:
-            usage, created = CouponUsage.objects.get_or_create(
+            # Soft hold until payment succeeds or the order is canceled.
+            reserve_coupon_for_order(
                 coupon=coupon,
                 customer=cart.customer,
-                defaults={'order': order}
+                order=order,
             )
-            if not created:
-                usage.order = order
-                usage.save(update_fields=['order'])
 
         cart.is_active = False
         cart.save(update_fields=['is_active', 'updated_at'])

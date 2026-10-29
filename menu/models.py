@@ -107,16 +107,30 @@ class Coupon(models.Model):
 
 
 class CouponUsage(models.Model):
+    class Status(models.TextChoices):
+        RESERVED = "reserved", "Reserved"
+        CONSUMED = "consumed", "Consumed"
+
     coupon = models.ForeignKey(Coupon, on_delete=models.CASCADE, related_name='usages')
     customer = models.ForeignKey('Customer', on_delete=models.CASCADE, related_name='coupon_usages')
     used_at = models.DateTimeField(auto_now_add=True)
     order = models.ForeignKey('Order', on_delete=models.SET_NULL, null=True, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.RESERVED,
+        db_index=True,
+    )
+    consumed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        unique_together = [['coupon', 'customer']]  
+        unique_together = [['coupon', 'customer']]
+        indexes = [
+            models.Index(fields=['coupon', 'status']),
+        ]
 
     def __str__(self):
-        return f"{self.customer} used {self.coupon.code}"
+        return f"{self.customer} - {self.coupon.code} ({self.status})"
 
 
 class Customer(models.Model):

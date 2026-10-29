@@ -148,7 +148,7 @@ INSTALLED_APPS = [
     'django_filters',
     'djoser',
 
-    'menu',
+    'menu.apps.MenuConfig',
     'core',
     'payments',
 ]

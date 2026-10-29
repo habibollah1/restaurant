@@ -729,6 +729,8 @@ class CouponUsageModelTest(TestCase):
         self.assertEqual(usage.customer, self.customer)
         self.assertIsNone(usage.order)
         self.assertIsNotNone(usage.used_at)
+        self.assertEqual(usage.status, CouponUsage.Status.RESERVED)
+        self.assertIsNone(usage.consumed_at)
 
     def test_same_customer_cannot_use_same_coupon_twice(self):
         CouponUsage.objects.create(
@@ -743,7 +745,7 @@ class CouponUsageModelTest(TestCase):
                     customer=self.customer,
                 )
 
-    def test_coupon_usage_order_is_set_to_null_when_order_is_deleted(self):
+    def test_reserved_coupon_usage_is_released_when_order_is_deleted(self):
         order = Order.objects.create(
             customer=self.customer,
             subtotal=Decimal("100.00"),
@@ -753,9 +755,30 @@ class CouponUsageModelTest(TestCase):
             coupon=self.coupon,
             customer=self.customer,
             order=order,
+            status=CouponUsage.Status.RESERVED,
         )
 
         self.assertEqual(usage.order, order)
+
+        order.delete()
+
+        self.assertFalse(
+            CouponUsage.objects.filter(pk=usage.pk).exists()
+        )
+
+    def test_consumed_coupon_usage_survives_order_delete_with_null_order(self):
+        order = Order.objects.create(
+            customer=self.customer,
+            subtotal=Decimal("100.00"),
+            total_price=Decimal("100.00"),
+            status=Order.STATUS_ORDER_PAID,
+        )
+        usage = CouponUsage.objects.create(
+            coupon=self.coupon,
+            customer=self.customer,
+            order=order,
+            status=CouponUsage.Status.CONSUMED,
+        )
 
         order.delete()
         usage.refresh_from_db()
@@ -764,6 +787,7 @@ class CouponUsageModelTest(TestCase):
             CouponUsage.objects.filter(pk=usage.pk).exists()
         )
         self.assertIsNone(usage.order)
+        self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
 
     def test_coupon_usage_is_deleted_when_coupon_is_deleted(self):
         usage = CouponUsage.objects.create(

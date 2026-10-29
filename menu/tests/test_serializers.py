@@ -1303,6 +1303,8 @@ class OrderCreateSerializerTest(TestCase):
         )
 
         self.assertEqual(usage.order, order)
+        self.assertEqual(usage.status, CouponUsage.Status.RESERVED)
+        self.assertIsNone(usage.consumed_at)
 
     def test_previously_used_coupon_is_rejected(self):
         coupon = self.create_coupon()
@@ -1310,12 +1312,14 @@ class OrderCreateSerializerTest(TestCase):
         previous_order = Order.objects.create(
             customer=self.customer,
             coupon=coupon,
+            status=Order.STATUS_ORDER_PAID,
         )
 
         CouponUsage.objects.create(
             coupon=coupon,
             customer=self.customer,
             order=previous_order,
+            status=CouponUsage.Status.CONSUMED,
         )
 
         self.add_cart_item()
@@ -1350,6 +1354,7 @@ class OrderCreateSerializerTest(TestCase):
             coupon=coupon,
             customer=another_customer,
             order=previous_order,
+            status=CouponUsage.Status.RESERVED,
         )
 
         self.add_cart_item()
