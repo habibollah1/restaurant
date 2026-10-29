@@ -1,5 +1,5 @@
 from decimal import Decimal
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIRequestFactory
@@ -28,6 +28,7 @@ from menu.serializers import (
     FoodWriteSerializer,
     FoodListSerializer,
     FoodDetailSerializer,
+    round_order_total_toman,
     OrderCreateSerializer,
     OrderCustomerSerializer,
     OrderForAdminSerializer,
@@ -40,6 +41,33 @@ from menu.serializers import (
 )
 
 User = get_user_model()
+
+
+class RoundOrderTotalTomanTests(SimpleTestCase):
+
+    def test_examples_from_financial_rule(self):
+        self.assertEqual(
+            round_order_total_toman(Decimal("85.25")),
+            Decimal("85"),
+        )
+        self.assertEqual(
+            round_order_total_toman(Decimal("85.49")),
+            Decimal("85"),
+        )
+        self.assertEqual(
+            round_order_total_toman(Decimal("85.50")),
+            Decimal("86"),
+        )
+        self.assertEqual(
+            round_order_total_toman(Decimal("85.85")),
+            Decimal("86"),
+        )
+
+    def test_whole_toman_unchanged(self):
+        self.assertEqual(
+            round_order_total_toman(Decimal("144.00")),
+            Decimal("144"),
+        )
 
 
 class CartSerializerTest(TestCase):
@@ -1043,7 +1071,7 @@ class OrderCreateSerializerTest(TestCase):
 
         self.assertEqual(order.subtotal, Decimal("160.00"))
         self.assertEqual(order.discount_amount, Decimal("16.00"))
-        self.assertEqual(order.total_price, Decimal("144.00"))
+        self.assertEqual(order.total_price, Decimal("144"))
 
     def test_fixed_coupon_discount(self):
         coupon = self.create_coupon(
@@ -1061,7 +1089,123 @@ class OrderCreateSerializerTest(TestCase):
         order = serializer.save()
 
         self.assertEqual(order.discount_amount, Decimal("20.00"))
-        self.assertEqual(order.total_price, Decimal("140.00"))
+        self.assertEqual(order.total_price, Decimal("140"))
+
+    def test_whole_toman_total_is_unchanged(self):
+        self.add_cart_item(quantity=2)
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save()
+
+        self.assertEqual(order.total_price, Decimal("160"))
+        self.assertEqual(order.total_price, order.total_price.to_integral_value())
+
+    def test_fractional_total_below_half_rounds_down(self):
+        food = Food.objects.create(
+            category=self.category,
+            name="Rounding Down Food",
+            price=Decimal("101.00"),
+            discount_percent=0,
+        )
+        CartItem.objects.create(cart=self.cart, food=food, quantity=1)
+        coupon = self.create_coupon(
+            code="ROUNDDOWNAMT",
+            discount=Decimal("15.75"),
+            discount_type=Coupon.DISCOUNT_AMOUNT,
+        )
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        order = serializer.save()
+
+        # 101.00 - 15.75 = 85.25 → 85
+        self.assertEqual(order.subtotal, Decimal("101.00"))
+        self.assertEqual(order.discount_amount, Decimal("15.75"))
+        self.assertEqual(order.total_price, Decimal("85"))
+
+    def test_fractional_total_half_rounds_up(self):
+        food = Food.objects.create(
+            category=self.category,
+            name="Rounding Half Food",
+            price=Decimal("100.00"),
+            discount_percent=0,
+        )
+        CartItem.objects.create(cart=self.cart, food=food, quantity=1)
+        coupon = self.create_coupon(
+            code="ROUNDHALFAMT",
+            discount=Decimal("14.50"),
+            discount_type=Coupon.DISCOUNT_AMOUNT,
+        )
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        order = serializer.save()
+
+        # 100.00 - 14.50 = 85.50 → 86
+        self.assertEqual(order.total_price, Decimal("86"))
+
+    def test_fractional_total_above_half_rounds_up(self):
+        food = Food.objects.create(
+            category=self.category,
+            name="Rounding Up Food",
+            price=Decimal("101.00"),
+            discount_percent=0,
+        )
+        CartItem.objects.create(cart=self.cart, food=food, quantity=1)
+        coupon = self.create_coupon(
+            code="ROUNDUP15",
+            discount=Decimal("15.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+        )
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        order = serializer.save()
+
+        # discount = 15.15, raw total = 85.85 → 86
+        self.assertEqual(order.subtotal, Decimal("101.00"))
+        self.assertEqual(order.discount_amount, Decimal("15.15"))
+        self.assertEqual(order.total_price, Decimal("86"))
+        self.assertEqual(
+            order.total_price,
+            order.total_price.to_integral_value(),
+        )
+
+    def test_percent_coupon_never_stores_fractional_order_total(self):
+        food = Food.objects.create(
+            category=self.category,
+            name="Percent Fractional Food",
+            price=Decimal("99.00"),
+            discount_percent=0,
+        )
+        CartItem.objects.create(cart=self.cart, food=food, quantity=1)
+        coupon = self.create_coupon(
+            code="PCTFRAC33",
+            discount=Decimal("33.00"),
+            discount_type=Coupon.DISCOUNT_PERCENT,
+        )
+        self.cart.coupon = coupon
+        self.cart.save(update_fields=["coupon"])
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        order = serializer.save()
+
+        self.assertEqual(
+            order.total_price,
+            order.total_price.to_integral_value(),
+        )
+        # 99 - 32.67 = 66.33 → 66
+        self.assertEqual(order.discount_amount, Decimal("32.67"))
+        self.assertEqual(order.total_price, Decimal("66"))
 
     def test_fixed_coupon_discount_cannot_exceed_subtotal(self):
         coupon = self.create_coupon(

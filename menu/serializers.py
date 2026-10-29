@@ -4,11 +4,22 @@ from rest_framework import serializers
 from django.utils.text import slugify, Truncator
 from django.db import transaction
 from django.utils import timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from django.utils.html import strip_tags
 
 from .models import Cart, CartItem, Category, Coupon, CouponUsage, Customer, \
         Food, Comment, Order, OrderItem
+
+
+def round_order_total_toman(amount):
+    """
+    Round the final payable order total to the nearest whole toman.
+
+    Uses ROUND_HALF_UP so values like 85.50 become 86.
+    Internal line/discount calculations may keep finer precision;
+    only the stored Order.total_price is normalized here.
+    """
+    return Decimal(amount).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
 
 class CouponSerializer(serializers.ModelSerializer):
@@ -548,7 +559,10 @@ class OrderCreateSerializer(serializers.Serializer):
             else:
                 discount_amount = min(coupon.discount, subtotal)
 
-        total_price = subtotal - discount_amount
+        # Financial rule: payable total is whole tomans (ROUND_HALF_UP).
+        total_price = round_order_total_toman(
+            subtotal - discount_amount
+        )
 
         order = Order.objects.create(
             customer=cart.customer,

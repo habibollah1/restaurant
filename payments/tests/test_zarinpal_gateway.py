@@ -7,6 +7,8 @@ from django.test import SimpleTestCase, override_settings
 from payments.gateways.zarinpal import (
     ZarinpalGateway,
     ZarinpalError,
+    ZarinpalTimeoutError,
+    ZarinpalConnectionError,
 )
 
 
@@ -35,6 +37,12 @@ class ZarinpalGatewayTests(SimpleTestCase):
     def test_fractional_amount_is_rejected(self):
         with self.assertRaises(ZarinpalError):
             self.gateway._to_rial(Decimal("1000.55"))
+
+    def test_normalize_code_accepts_negative_string_codes(self):
+        self.assertEqual(
+            self.gateway._normalize_code("-51"),
+            -51,
+        )
 
     def test_request_payment_returns_authority_and_payment_url(self):
         self.gateway._post = Mock(
@@ -137,7 +145,7 @@ class ZarinpalGatewayTests(SimpleTestCase):
         self.assertEqual(result["code"], 101)
         self.assertEqual(result["ref_id"], 987654321)
 
-    def test_verify_payment_rejects_failed_verification(self):
+    def test_verify_payment_returns_definitive_failure_without_raising(self):
         self.gateway._post = Mock(
             return_value={
                 "data": {
@@ -147,11 +155,34 @@ class ZarinpalGatewayTests(SimpleTestCase):
             }
         )
 
-        with self.assertRaises(ZarinpalError):
-            self.gateway.verify_payment(
-                amount_toman=Decimal("250000"),
-                authority="A100000001",
-            )
+        result = self.gateway.verify_payment(
+            amount_toman=Decimal("250000"),
+            authority="A100000001",
+        )
+
+        self.assertEqual(result["code"], -51)
+        self.assertIsNone(result["ref_id"])
+        self.assertEqual(result["message"], "Payment failed")
+
+    def test_verify_payment_reads_failure_code_from_errors_object(self):
+        self.gateway._post = Mock(
+            return_value={
+                "data": {},
+                "errors": {
+                    "code": "-54",
+                    "message": "Invalid authority",
+                },
+            }
+        )
+
+        result = self.gateway.verify_payment(
+            amount_toman=Decimal("250000"),
+            authority="A100000001",
+        )
+
+        self.assertEqual(result["code"], -54)
+        self.assertEqual(result["message"], "Invalid authority")
+
 
 @override_settings(
     ZARINPAL_MERCHANT_ID="test-merchant-id",
@@ -166,7 +197,7 @@ class ZarinpalGatewayErrorTests(SimpleTestCase):
     def test_post_handles_connection_error(self, mock_post):
         mock_post.side_effect = requests.ConnectionError()
 
-        with self.assertRaises(ZarinpalError):
+        with self.assertRaises(ZarinpalConnectionError):
             self.gateway._post(
                 self.gateway.request_url,
                 {},
@@ -176,7 +207,7 @@ class ZarinpalGatewayErrorTests(SimpleTestCase):
     def test_post_handles_timeout(self, mock_post):
         mock_post.side_effect = requests.Timeout()
 
-        with self.assertRaises(ZarinpalError):
+        with self.assertRaises(ZarinpalTimeoutError):
             self.gateway._post(
                 self.gateway.request_url,
                 {},
@@ -274,6 +305,7 @@ class ZarinpalGatewayErrorTests(SimpleTestCase):
                 callback_url="https://example.com/callback/",
                 description="Test payment",
             )
+
     def test_verify_payment_rejects_non_dictionary_data(self):
         self.gateway._post = Mock(
             return_value={"data": ["unexpected"]}

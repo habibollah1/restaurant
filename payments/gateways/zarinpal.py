@@ -12,6 +12,7 @@ class ZarinpalError(Exception):
 class ZarinpalTimeoutError(ZarinpalError):
     """Raised when Zarinpal request times out."""
 
+
 class ZarinpalConnectionError(ZarinpalError):
     """Raised when connection to Zarinpal is lost."""
 
@@ -74,10 +75,53 @@ class ZarinpalGateway:
         if isinstance(code, int):
             return code
 
-        if isinstance(code, str) and code.isdigit():
-            return int(code)
+        if isinstance(code, str):
+            try:
+                return int(code)
+            except ValueError:
+                return None
 
         return None
+
+    @classmethod
+    def _extract_result_code(cls, result):
+        """
+        Parse Zarinpal v4 verify/request style payloads.
+
+        Successful and definitive business results may appear in
+        ``data`` or ``errors``. Transport/parse problems are not
+        handled here.
+        """
+        if not isinstance(result, dict):
+            return None, None, None
+
+        code = None
+        ref_id = None
+        message = None
+
+        data = result.get("data")
+        if isinstance(data, dict):
+            code = cls._normalize_code(data.get("code"))
+            ref_id = data.get("ref_id")
+            message = data.get("message")
+
+        if code is None:
+            errors = result.get("errors")
+            if isinstance(errors, dict):
+                code = cls._normalize_code(errors.get("code"))
+                if message is None:
+                    message = errors.get("message")
+            elif isinstance(errors, list):
+                for item in errors:
+                    if not isinstance(item, dict):
+                        continue
+                    code = cls._normalize_code(item.get("code"))
+                    if message is None:
+                        message = item.get("message")
+                    if code is not None:
+                        break
+
+        return code, ref_id, message
 
     @staticmethod
     def _post(url, payload):
@@ -174,6 +218,14 @@ class ZarinpalGateway:
         }
 
     def verify_payment(self, amount_toman, authority):
+        """
+        Verify a payment with Zarinpal.
+
+        Returns a structured result for any definitive gateway code,
+        including unsuccessful codes. Raises only for configuration,
+        transport, timeout, connection, or unparsable responses where
+        the payment outcome remains unknown.
+        """
         self._validate_configuration()
 
         if not authority:
@@ -187,23 +239,15 @@ class ZarinpalGateway:
 
         result = self._post(self.verify_url, payload)
 
-        data = result.get("data")
+        code, ref_id, message = self._extract_result_code(result)
 
-        if not isinstance(data, dict):
+        if code is None:
             raise ZarinpalError(
                 "Unexpected payment verification response from Zarinpal."
             )
 
-        code = self._normalize_code(data.get("code"))
-
-        if code not in (100, 101):
-            errors = result.get("errors") or {}
-            raise ZarinpalError(
-                f"Payment verification failed: {errors or data}"
-            )
-
         return {
             "code": code,
-            "ref_id": data.get("ref_id"),
-            "message": data.get("message"),
+            "ref_id": ref_id,
+            "message": message or f"Gateway verification code: {code}",
         }
