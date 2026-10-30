@@ -153,6 +153,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',
     'django_filters',
     'djoser',
+    'drf_spectacular',
 
     'menu.apps.MenuConfig',
     'core',
@@ -245,6 +246,8 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
 
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.UserRateThrottle',
@@ -308,6 +311,31 @@ DJOSER = {
         'current_user': 'core.serializers.UserSerializer',
     },
     'PASSWORD_RESET_CONFIRM_URL': 'password-reset/{uid}/{token}',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Restaurant API',
+    'DESCRIPTION': (
+        'HTTP API for the restaurant backend: catalog, cart, orders, '
+        'coupons, JWT auth (Djoser + SimpleJWT), and Zarinpal payments.\n\n'
+        'Authenticate protected endpoints with header '
+        '`Authorization: JWT <access-token>`.\n\n'
+        'In Swagger UI Authorize, paste the full header value including the '
+        '`JWT ` prefix (example: `JWT eyJhbGciOi...`). Do not use Bearer.\n\n'
+        'Guest carts may use header `X-Cart-Token` (returned when creating '
+        'an anonymous cart). Checkout, coupons, and payments require a '
+        'logged-in customer.\n\n'
+        '`/customers/me/` is the customer profile (address). '
+        '`/auth/users/me/` is the auth user account fields.'
+    ),
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'ENUM_NAME_OVERRIDES': {
+        'CommentStatusEnum': 'menu.models.Comment.STATUS_CHOICES',
+        'OrderStatusEnum': 'menu.models.Order.ORDER_STATUS',
+        'CouponUsageStatusEnum': 'menu.models.CouponUsage.Status',
+        'PaymentStatusEnum': 'payments.models.Payment.Status',
+    },
 }
 
 # tricks to have debug toolbar when developing with docker

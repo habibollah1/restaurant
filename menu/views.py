@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 from rest_framework.throttling import ScopedRateThrottle
 from collections import defaultdict
 from django.db import transaction
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem, CouponUsage
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
@@ -17,8 +18,34 @@ from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSe
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer,  ApplyCouponSerializer
 from .paginations import DefaultPaginations
 from .permissions import IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin, IsCartOwnerOrGuest, IsCartItemOwnerOrGuest
+from .schema import (
+    CART_ITEM_ID_PATH_PARAMETER,
+    CART_PK_PATH_PARAMETER,
+    CategoryConflictSerializer,
+    COMMENT_ID_PATH_PARAMETER,
+    FOOD_PK_PATH_PARAMETER,
+    GUEST_CART_TOKEN_PARAMETER,
+    ORDER_ITEM_ID_PATH_PARAMETER,
+    ORDER_PK_PATH_PARAMETER,
+)
 
 
+@extend_schema_view(
+    list=extend_schema(responses={200: FoodListSerializer}, auth=[]),
+    retrieve=extend_schema(responses={200: FoodDetailSerializer}, auth=[]),
+    create=extend_schema(
+        request=FoodWriteSerializer,
+        responses={201: FoodDetailSerializer},
+    ),
+    update=extend_schema(
+        request=FoodWriteSerializer,
+        responses={200: FoodDetailSerializer},
+    ),
+    partial_update=extend_schema(
+        request=FoodWriteSerializer,
+        responses={200: FoodDetailSerializer},
+    ),
+)
 class FoodViewSet(ModelViewSet):
     queryset = Food.objects.select_related('category').prefetch_related(
         Prefetch('related_foods', queryset=Food.objects.select_related('category')))
@@ -41,11 +68,24 @@ class FoodViewSet(ModelViewSet):
         return FoodDetailSerializer
     
 
+@extend_schema_view(
+    list=extend_schema(auth=[]),
+    retrieve=extend_schema(auth=[]),
+)
 class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.annotate(foods_count=Count('foods'))
     serializer_class = CategorySerializer
     permission_classes = [IsAdminOrReadOnlyAuthenticated]
 
+    @extend_schema(
+        responses={
+            204: OpenApiResponse(description="Category deleted."),
+            409: OpenApiResponse(
+                response=CategoryConflictSerializer,
+                description="Category still has related foods.",
+            ),
+        },
+    )
     def destroy(self, request, pk):
         category = get_object_or_404(
             Category.objects.prefetch_related('foods'),
@@ -75,6 +115,26 @@ class CustomerViewSet(ReadOnlyModelViewSet):
     serializer_class = CustomerSerializer
     permission_classes = [IsAdminUser]
 
+    @extend_schema(
+        methods=['GET'],
+        summary="Current customer profile",
+        description=(
+            "Returns the Customer profile for the authenticated user "
+            "(address, coordinates). Distinct from `/auth/users/me/`, which "
+            "exposes account fields (username, email, names)."
+        ),
+        responses={200: CustomerSerializer},
+    )
+    @extend_schema(
+        methods=['PUT'],
+        summary="Update current customer profile",
+        description=(
+            "Updates the Customer profile for the authenticated user. "
+            "`user` is read-only. Distinct from `/auth/users/me/`."
+        ),
+        request=CustomerSerializer,
+        responses={200: CustomerSerializer},
+    )
     @action(
         detail=False,
         methods=['GET', 'PUT'],
@@ -100,6 +160,23 @@ class CustomerViewSet(ReadOnlyModelViewSet):
         return Response(serializer.data)
 
 
+@extend_schema_view(
+    list=extend_schema(parameters=[FOOD_PK_PATH_PARAMETER], auth=[]),
+    create=extend_schema(parameters=[FOOD_PK_PATH_PARAMETER]),
+    retrieve=extend_schema(
+        parameters=[FOOD_PK_PATH_PARAMETER, COMMENT_ID_PATH_PARAMETER],
+        auth=[],
+    ),
+    update=extend_schema(
+        parameters=[FOOD_PK_PATH_PARAMETER, COMMENT_ID_PATH_PARAMETER],
+    ),
+    partial_update=extend_schema(
+        parameters=[FOOD_PK_PATH_PARAMETER, COMMENT_ID_PATH_PARAMETER],
+    ),
+    destroy=extend_schema(
+        parameters=[FOOD_PK_PATH_PARAMETER, COMMENT_ID_PATH_PARAMETER],
+    ),
+)
 class CommentViewSet(ModelViewSet):
     serializer_class = CommentSerializer
     permission_classes = [IsCommentOwnerOrAdmin]
@@ -165,6 +242,28 @@ class CommentViewSet(ModelViewSet):
         return context
 
 
+@extend_schema_view(
+    create=extend_schema(
+        summary="Create cart",
+        description=(
+            "Creates an active cart. Anonymous callers receive a "
+            "`guest_token` in the response and must send it as "
+            "`X-Cart-Token` on later guest cart/item requests. "
+            "Checkout (`POST /orders/`) and coupon apply require a "
+            "logged-in customer."
+        ),
+        responses={201: CartSerializer},
+    ),
+    retrieve=extend_schema(
+        summary="Retrieve cart",
+        description=(
+            "Authenticated owners use JWT. Guest carts require matching "
+            "`X-Cart-Token`."
+        ),
+        parameters=[GUEST_CART_TOKEN_PARAMETER],
+        responses={200: CartSerializer},
+    ),
+)
 class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericViewSet,):
     serializer_class = CartSerializer
 
@@ -204,6 +303,15 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
             user=self.request.user
         )
 
+    @extend_schema(
+        summary="Current authenticated customer cart",
+        description=(
+            "Returns the active cart for the logged-in customer, creating "
+            "one if needed. Path is `/carts/current/` (not `/carts/me/`). "
+            "Requires JWT; guests should create a cart via `POST /carts/`."
+        ),
+        responses={200: CartSerializer},
+    )
     @action(detail=False, methods=['GET'])
     def current(self, request):
         customer = self.get_customer()
@@ -225,6 +333,15 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
         serializer = self.get_serializer(cart)
         return Response(serializer.data)
 
+    @extend_schema(
+        summary="Apply coupon to cart",
+        description=(
+            "Attaches an active coupon to the authenticated customer's cart. "
+            "Requires JWT. Guests cannot apply coupons."
+        ),
+        request=ApplyCouponSerializer,
+        responses={200: CartSerializer},
+    )
     @action(detail=True, methods=['POST'])
     @transaction.atomic
     def apply_coupon(self, request, pk=None):
@@ -262,6 +379,45 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
         )
     
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[GUEST_CART_TOKEN_PARAMETER, CART_PK_PATH_PARAMETER],
+        responses={200: CartItemSerializer},
+    ),
+    retrieve=extend_schema(
+        parameters=[
+            GUEST_CART_TOKEN_PARAMETER,
+            CART_PK_PATH_PARAMETER,
+            CART_ITEM_ID_PATH_PARAMETER,
+        ],
+        responses={200: CartItemSerializer},
+    ),
+    create=extend_schema(
+        parameters=[GUEST_CART_TOKEN_PARAMETER, CART_PK_PATH_PARAMETER],
+        request=AddCartItemSerializer,
+        responses={201: CartItemSerializer},
+        description=(
+            "Add an item to a cart. Guests must send `X-Cart-Token` matching "
+            "the cart. Authenticated users use JWT ownership instead."
+        ),
+    ),
+    partial_update=extend_schema(
+        parameters=[
+            GUEST_CART_TOKEN_PARAMETER,
+            CART_PK_PATH_PARAMETER,
+            CART_ITEM_ID_PATH_PARAMETER,
+        ],
+        request=UpdateCartItemSerializer,
+        responses={200: CartItemSerializer},
+    ),
+    destroy=extend_schema(
+        parameters=[
+            GUEST_CART_TOKEN_PARAMETER,
+            CART_PK_PATH_PARAMETER,
+            CART_ITEM_ID_PATH_PARAMETER,
+        ],
+    ),
+)
 class CartItemViewSet(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete']
 
@@ -308,6 +464,25 @@ class CartItemViewSet(ModelViewSet):
         return context
     
 
+@extend_schema_view(
+    create=extend_schema(
+        summary="Create order from cart",
+        description=(
+            "Converts the authenticated customer's active cart into an order. "
+            "Request body uses `cart_id` (UUID). Guests cannot checkout; "
+            "login is required. Response is the created order payload."
+        ),
+        request=OrderCreateSerializer,
+        responses={201: OrderSerializer},
+    ),
+    list=extend_schema(responses={200: OrderSerializer}),
+    retrieve=extend_schema(responses={200: OrderSerializer}),
+    partial_update=extend_schema(
+        request=UpdateOrderSerializer,
+        responses={200: OrderForAdminSerializer},
+        description="Admin-only order status update.",
+    ),
+)
 class OrderViewset(ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete', 'options', 'head']
 
@@ -359,6 +534,12 @@ class OrderViewset(ModelViewSet):
         )
     
 
+@extend_schema_view(
+    list=extend_schema(parameters=[ORDER_PK_PATH_PARAMETER]),
+    retrieve=extend_schema(
+        parameters=[ORDER_PK_PATH_PARAMETER, ORDER_ITEM_ID_PATH_PARAMETER],
+    ),
+)
 class OrderItemViewset(ReadOnlyModelViewSet):
     serializer_class = OrderItemSerializer
     permission_classes = [IsAuthenticated]

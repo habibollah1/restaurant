@@ -6,6 +6,8 @@ from django.db import transaction
 from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 from django.utils.html import strip_tags
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 
 from .models import Cart, CartItem, Category, Coupon, Customer, \
         Food, Comment, Order, OrderItem
@@ -14,6 +16,8 @@ from .coupons import (
     customer_has_blocking_coupon_usage,
     reserve_coupon_for_order,
 )
+
+_DECIMAL_MONEY = serializers.DecimalField(max_digits=20, decimal_places=2)
 
 
 def round_order_total_toman(amount):
@@ -112,6 +116,7 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = ['id', 'name', 'slug', 'description', 'featured', 'foods_count']
 
+    @extend_schema_field(OpenApiTypes.INT)
     def get_foods_count(self, obj):
         annotated_value = getattr(obj, "foods_count", None)
         if annotated_value is not None:
@@ -209,6 +214,7 @@ class RecursiveCommentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['datetime_created']
 
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_replies(self, obj):
         replies = getattr(obj, '_comment_replies', [])
         return RecursiveCommentSerializer(
@@ -243,6 +249,8 @@ class CommentSerializer(serializers.ModelSerializer):
             'food',
             'name',
         ]
+
+    @extend_schema_field(RecursiveCommentSerializer(many=True))
     def get_replies(self, obj):
         replies = getattr(obj, '_comment_replies', [])
 
@@ -359,6 +367,7 @@ class CartItemSerializer(serializers.ModelSerializer):
         model = CartItem
         fields = ['id', 'food', 'quantity', 'item_total',]
 
+    @extend_schema_field(_DECIMAL_MONEY)
     def get_item_total(self, cart_item):
         return cart_item.quantity * cart_item.food.final_price
 
@@ -376,12 +385,14 @@ class CartSerializer(serializers.ModelSerializer):
         fields = ['id', 'guest_token', 'created_at', 'items', 'subtotal', 
                   'discount_amount', 'total_price', 'coupon_code']
 
+    @extend_schema_field(_DECIMAL_MONEY)
     def get_subtotal(self, cart):
         return sum(
             (item.quantity * item.food.final_price for item in cart.items.all()),
             Decimal('0')
         )
 
+    @extend_schema_field(_DECIMAL_MONEY)
     def get_discount_amount(self, cart):
         if not cart.coupon:
             return Decimal('0')
@@ -394,11 +405,13 @@ class CartSerializer(serializers.ModelSerializer):
         else:  # amount
             return min(coupon.discount, subtotal)
 
+    @extend_schema_field(_DECIMAL_MONEY)
     def get_total_price(self, cart):
         subtotal = self.get_subtotal(cart)
         discount = self.get_discount_amount(cart)
         return subtotal - discount
 
+    @extend_schema_field(serializers.CharField(allow_null=True))
     def get_coupon_code(self, cart):
         return cart.coupon.code if cart.coupon else None
     
@@ -429,6 +442,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
             'item_total',
         ]
 
+    @extend_schema_field(_DECIMAL_MONEY)
     def get_item_total(self, obj):
         return obj.quantity * obj.price
 

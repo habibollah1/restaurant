@@ -40,6 +40,7 @@ class UserCreateSerializer(DjoserUserCreateSerializer):
 class UserSerializer(DjoserUserSerializer):
 
     class Meta(DjoserUserSerializer.Meta):
+        ref_name = 'AuthCurrentUser'
         fields = [
             'id',
             'username',
