@@ -14,6 +14,7 @@ from datetime import timedelta
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -70,6 +71,84 @@ ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
 ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+
+
+def _validate_absolute_base_url(raw_value, *, setting_name, require_https):
+    """
+    Validate an absolute origin/base URL used for redirects or public callbacks.
+
+    Rejects empty values, credentials in the URL, relative URLs, and
+    non-http(s) schemes. Production requires HTTPS.
+    """
+    value = str(raw_value).strip()
+    if not value:
+        raise ImproperlyConfigured(
+            f"{setting_name} must not be empty."
+        )
+
+    parsed = urlparse(value)
+    if parsed.scheme not in {"http", "https"}:
+        raise ImproperlyConfigured(
+            f"{setting_name} must use http or https."
+        )
+
+    if require_https and parsed.scheme != "https":
+        raise ImproperlyConfigured(
+            f"{setting_name} must use https when DEBUG is False."
+        )
+
+    if not parsed.netloc:
+        raise ImproperlyConfigured(
+            f"{setting_name} must include a host."
+        )
+
+    if parsed.username is not None or parsed.password is not None:
+        raise ImproperlyConfigured(
+            f"{setting_name} must not contain userinfo credentials."
+        )
+
+    if parsed.query or parsed.fragment:
+        raise ImproperlyConfigured(
+            f"{setting_name} must not include query or fragment."
+        )
+
+    # Allow only an origin (optional trailing slash). No deep path as base.
+    path = parsed.path or ""
+    if path not in {"", "/"}:
+        raise ImproperlyConfigured(
+            f"{setting_name} must be an origin without a path "
+            f"(got path {path!r})."
+        )
+
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _load_absolute_base_url(name, *, debug_default):
+    raw = os.getenv(name)
+    if raw is None or str(raw).strip() == "":
+        if DEBUG:
+            raw = debug_default
+        else:
+            raise ImproperlyConfigured(
+                f"Missing required environment variable: {name}"
+            )
+    return _validate_absolute_base_url(
+        raw,
+        setting_name=name,
+        require_https=not DEBUG,
+    )
+
+
+# Public browser destinations / callback origin for payment flows.
+# Not user-controllable at request time; configured only via environment.
+FRONTEND_BASE_URL = _load_absolute_base_url(
+    "FRONTEND_BASE_URL",
+    debug_default="http://localhost:5173",
+)
+PUBLIC_BACKEND_URL = _load_absolute_base_url(
+    "PUBLIC_BACKEND_URL",
+    debug_default="http://localhost:8000",
+)
 
 # Environment-controlled production/security settings.
 # Safe defaults keep local development working.

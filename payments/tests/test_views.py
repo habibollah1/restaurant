@@ -2,8 +2,9 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
 from payments.services import (
@@ -15,6 +16,14 @@ from payments.services import (
 )
 
 
+FRONTEND = "http://localhost:5173"
+BACKEND = "http://localhost:8000"
+
+
+@override_settings(
+    FRONTEND_BASE_URL=FRONTEND,
+    PUBLIC_BACKEND_URL=BACKEND,
+)
 class StartPaymentAPITests(SimpleTestCase):
 
     def setUp(self):
@@ -108,7 +117,7 @@ class StartPaymentAPITests(SimpleTestCase):
         self.assertEqual(kwargs["user"], self.user)
         self.assertEqual(
             kwargs["callback_url"],
-            "http://testserver/payments/callback/",
+            f"{BACKEND}/payments/callback/",
         )
 
     @patch("payments.views.initiate_payment")
@@ -163,6 +172,10 @@ class StartPaymentAPITests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
 
 
+@override_settings(
+    FRONTEND_BASE_URL=FRONTEND,
+    PUBLIC_BACKEND_URL=BACKEND,
+)
 class PaymentCallbackAPITests(SimpleTestCase):
 
     def setUp(self):
@@ -178,14 +191,32 @@ class PaymentCallbackAPITests(SimpleTestCase):
             ref_id="987654321",
         )
 
+    def _assert_frontend_redirect(self, response, *, path, order_id=None):
+        self.assertEqual(response.status_code, 302)
+        parsed = urlparse(response["Location"])
+        self.assertEqual(parsed.scheme, "http")
+        self.assertEqual(parsed.netloc, "localhost:5173")
+        self.assertEqual(parsed.path, path)
+        query = parse_qs(parsed.query)
+        self.assertEqual(query.get("result"), [path.rsplit("/", 1)[-1]])
+        if order_id is None:
+            self.assertNotIn("order_id", query)
+        else:
+            self.assertEqual(query.get("order_id"), [str(order_id)])
+        self.assertNotIn("Authority", query)
+        self.assertNotIn("ref_id", query)
+
     @patch("payments.views.process_callback")
-    def test_callback_requires_authority_and_status(
+    def test_callback_missing_params_redirects_to_failed(
         self,
         mock_callback,
     ):
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, 400)
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/failed",
+        )
         mock_callback.assert_not_called()
 
     @patch("payments.views.process_callback")
@@ -209,26 +240,62 @@ class PaymentCallbackAPITests(SimpleTestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["payment_id"], 42)
-        self.assertEqual(response.data["order_id"], 125)
-        self.assertEqual(
-            response.data["payment_status"],
-            "SUCCESS",
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/success",
+            order_id=125,
         )
-        self.assertEqual(response.data["result"], "success")
-        self.assertEqual(
-            response.data["ref_id"],
-            "987654321",
-        )
-
         mock_callback.assert_called_once_with(
             authority="A100000001",
             gateway_status="OK",
         )
 
     @patch("payments.views.process_callback")
-    def test_callback_returns_404_for_unknown_payment(
+    def test_callback_redirects_failed_result(
+        self,
+        mock_callback,
+    ):
+        mock_callback.return_value = {
+            "payment": SimpleNamespace(id=1, order_id=10),
+            "result": "failed",
+            "message": "failed",
+        }
+
+        response = self.client.get(
+            self.url,
+            {"Authority": "A1", "Status": "OK"},
+        )
+
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/failed",
+            order_id=10,
+        )
+
+    @patch("payments.views.process_callback")
+    def test_callback_redirects_canceled_result_to_failed(
+        self,
+        mock_callback,
+    ):
+        mock_callback.return_value = {
+            "payment": SimpleNamespace(id=1, order_id=11),
+            "result": "canceled",
+            "message": "canceled",
+        }
+
+        response = self.client.get(
+            self.url,
+            {"Authority": "A1", "Status": "NOK"},
+        )
+
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/failed",
+            order_id=11,
+        )
+
+    @patch("payments.views.process_callback")
+    def test_callback_unknown_payment_redirects_to_failed(
         self,
         mock_callback,
     ):
@@ -244,10 +311,13 @@ class PaymentCallbackAPITests(SimpleTestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 404)
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/failed",
+        )
 
     @patch("payments.views.process_callback")
-    def test_callback_returns_502_for_verification_error(
+    def test_callback_verification_error_redirects_to_pending(
         self,
         mock_callback,
     ):
@@ -263,10 +333,14 @@ class PaymentCallbackAPITests(SimpleTestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 502)
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/pending",
+        )
+        # No order_id when process_callback raises before a payment is known.
 
     @patch("payments.views.process_callback")
-    def test_callback_returns_400_for_payment_error(
+    def test_callback_payment_error_redirects_to_failed(
         self,
         mock_callback,
     ):
@@ -282,4 +356,7 @@ class PaymentCallbackAPITests(SimpleTestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 400)
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/failed",
+        )

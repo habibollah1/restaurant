@@ -1,5 +1,9 @@
 from django.urls import path
-from .views import StartPaymentView, PaymentCallbackView
+from .views import (
+    PaymentCallbackView,
+    PaymentStatusView,
+    StartPaymentView,
+)
 
 urlpatterns = [
     path(
@@ -11,5 +15,10 @@ urlpatterns = [
         "callback/",
         PaymentCallbackView.as_view(),
         name="payment-callback",
+    ),
+    path(
+        "status/",
+        PaymentStatusView.as_view(),
+        name="payment-status",
     ),
 ]

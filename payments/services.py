@@ -45,7 +45,9 @@ class PaymentNotFoundError(PaymentError):
 
 
 class PaymentVerificationError(PaymentError):
-    pass
+    def __init__(self, message, *, payment=None):
+        super().__init__(message)
+        self.payment = payment
 
 
 def _mark_payment_unsuccessful(payment, *, status, message):
@@ -244,10 +246,11 @@ def _verify_with_gateway(payment, authority):
     except (ZarinpalTimeoutError, ZarinpalConnectionError) as exc:
         raise PaymentVerificationError(
             "Payment verification outcome is unknown. "
-            "Do not treat this payment as failed yet."
+            "Do not treat this payment as failed yet.",
+            payment=payment,
         ) from exc
     except ZarinpalError as exc:
-        raise PaymentVerificationError(str(exc)) from exc
+        raise PaymentVerificationError(str(exc), payment=payment) from exc
 
 
 def _settle_existing_pending_payment(payment):
@@ -478,7 +481,8 @@ def process_callback(authority, gateway_status):
         Payment.Status.CANCELED,
     ):
         raise PaymentVerificationError(
-            "This payment is no longer pending."
+            "This payment is no longer pending.",
+            payment=payment,
         )
 
     verification = _verify_with_gateway(payment, authority)
@@ -487,3 +491,55 @@ def process_callback(authority, gateway_status):
         verification,
         gateway_status,
     )
+
+
+def get_order_payment_status(*, order_id, user):
+    """
+    Return a safe payment-status snapshot for the authenticated order owner.
+
+    Prefers a successful payment over a newer pending/failed row so the UI
+    does not hide a settled payment behind a later retry attempt.
+    """
+    try:
+        order_id = int(order_id)
+    except (TypeError, ValueError):
+        raise OrderNotFoundError("Order does not exist.")
+
+    order = (
+        Order.objects
+        .filter(pk=order_id, customer__user_id=user.id)
+        .first()
+    )
+    if order is None:
+        # Same response for missing and foreign orders (anti-enumeration).
+        raise OrderNotFoundError("Order does not exist.")
+
+    success_payment = (
+        Payment.objects
+        .filter(order=order, status=Payment.Status.SUCCESS)
+        .order_by("-verified_at", "-created_at", "-pk")
+        .first()
+    )
+    payment = success_payment or (
+        Payment.objects
+        .filter(order=order)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+
+    if payment is None:
+        return {
+            "order_id": order.id,
+            "order_status": order.status,
+            "payment_status": "none",
+            "payment_id": None,
+            "amount": None,
+        }
+
+    return {
+        "order_id": order.id,
+        "order_status": order.status,
+        "payment_status": payment.status,
+        "payment_id": payment.id,
+        "amount": str(payment.amount),
+    }

@@ -1,3 +1,4 @@
+from django.http import HttpResponseRedirect
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.views import APIView
@@ -6,12 +7,14 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework import status
 
 from .serializers import (
-    PaymentCallbackResponseSerializer,
     PaymentDetailErrorSerializer,
+    PaymentStatusQuerySerializer,
+    PaymentStatusResponseSerializer,
     StartPaymentRequestSerializer,
     StartPaymentResponseSerializer,
 )
 from .services import (
+    get_order_payment_status,
     initiate_payment,
     process_callback,
     PaymentError,
@@ -20,6 +23,23 @@ from .services import (
     PaymentNotFoundError,
     PaymentVerificationError,
 )
+from .url_utils import (
+    build_frontend_payment_redirect_url,
+    build_zarinpal_callback_url,
+)
+
+
+def _payment_result_redirect(*, outcome, order_id=None):
+    """
+    302 Found: callback is a browser GET from the gateway; redirect the
+    same navigation to a fixed frontend result page for display/polling.
+    """
+    return HttpResponseRedirect(
+        build_frontend_payment_redirect_url(
+            outcome=outcome,
+            order_id=order_id,
+        )
+    )
 
 
 class StartPaymentView(APIView):
@@ -67,9 +87,7 @@ class StartPaymentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        callback_url = request.build_absolute_uri(
-            "/payments/callback/"
-        )
+        callback_url = build_zarinpal_callback_url()
 
         try:
             result = initiate_payment(
@@ -118,12 +136,12 @@ class PaymentCallbackView(APIView):
         tags=["payments"],
         summary="Zarinpal payment callback",
         description=(
-            "Public gateway callback endpoint. Zarinpal redirects here with "
-            "`Authority` and `Status` query parameters after the customer "
-            "completes or cancels payment. This is not a step the frontend UI "
-            "should call directly as part of the normal checkout request flow; "
-            "the SPA should poll order/payment status or rely on post-return UX "
-            "after the gateway redirect."
+            "Public gateway callback. Zarinpal redirects the browser here with "
+            "`Authority` and `Status`. The backend verifies the payment with the "
+            "gateway, updates Payment/Order when the outcome is definitive, then "
+            "HTTP-redirects the browser to a fixed frontend result page under "
+            "`FRONTEND_BASE_URL`. Query hints are not authoritative; the SPA must "
+            "call `GET /payments/status/` for the trusted result."
         ),
         auth=[],
         parameters=[
@@ -143,18 +161,11 @@ class PaymentCallbackView(APIView):
             ),
         ],
         responses={
-            200: PaymentCallbackResponseSerializer,
-            400: OpenApiResponse(
-                response=PaymentDetailErrorSerializer,
-                description="Missing parameters or payment processing error.",
-            ),
-            404: OpenApiResponse(
-                response=PaymentDetailErrorSerializer,
-                description="Payment not found for the given authority.",
-            ),
-            502: OpenApiResponse(
-                response=PaymentDetailErrorSerializer,
-                description="Gateway verification failed.",
+            302: OpenApiResponse(
+                description=(
+                    "Browser redirect to `/payment/success`, `/payment/failed`, "
+                    "or `/payment/pending` on the configured frontend origin."
+                ),
             ),
         },
     )
@@ -163,10 +174,7 @@ class PaymentCallbackView(APIView):
         gateway_status = request.query_params.get("Status")
 
         if not authority or not gateway_status:
-            return Response(
-                {"detail": "Authority and Status are required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _payment_result_redirect(outcome="failed")
 
         try:
             result = process_callback(
@@ -174,34 +182,94 @@ class PaymentCallbackView(APIView):
                 gateway_status=gateway_status,
             )
 
-        except PaymentNotFoundError as exc:
-            return Response(
-                {"detail": str(exc)},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        except PaymentNotFoundError:
+            return _payment_result_redirect(outcome="failed")
 
         except PaymentVerificationError as exc:
-            return Response(
-                {"detail": str(exc)},
-                status=status.HTTP_502_BAD_GATEWAY,
+            order_id = getattr(getattr(exc, "payment", None), "order_id", None)
+            return _payment_result_redirect(
+                outcome="pending",
+                order_id=order_id,
             )
 
-        except PaymentError as exc:
+        except PaymentError:
+            return _payment_result_redirect(outcome="failed")
+
+        payment = result["payment"]
+        outcome = result["result"]
+
+        if outcome == "success":
+            return _payment_result_redirect(
+                outcome="success",
+                order_id=payment.order_id,
+            )
+
+        if outcome in {"failed", "canceled", "duplicate"}:
+            return _payment_result_redirect(
+                outcome="failed",
+                order_id=payment.order_id,
+            )
+
+        # Defensive fallback for unexpected result labels.
+        return _payment_result_redirect(
+            outcome="pending",
+            order_id=payment.order_id,
+        )
+
+
+class PaymentStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["payments"],
+        summary="Payment status for an owned order",
+        description=(
+            "Returns a safe payment-status snapshot for an order owned by the "
+            "authenticated user. Prefer a successful payment over a newer "
+            "pending/failed payment. Does not expose Authority or raw gateway "
+            "payloads."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="order_id",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=True,
+            ),
+        ],
+        responses={
+            200: PaymentStatusResponseSerializer,
+            400: OpenApiResponse(
+                response=PaymentDetailErrorSerializer,
+                description="Missing or invalid order_id.",
+            ),
+            401: OpenApiResponse(description="Authentication required."),
+            404: OpenApiResponse(
+                response=PaymentDetailErrorSerializer,
+                description="Order not found for this user.",
+            ),
+        },
+    )
+    def get(self, request):
+        query = PaymentStatusQuerySerializer(data=request.query_params)
+        if not query.is_valid():
             return Response(
-                {"detail": str(exc)},
+                {"detail": "order_id is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        payment = result["payment"]
+        try:
+            payload = get_order_payment_status(
+                order_id=query.validated_data["order_id"],
+                user=request.user,
+            )
+        except OrderNotFoundError:
+            return Response(
+                {"detail": "Order does not exist."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         return Response(
-            {
-                "payment_id": payment.id,
-                "order_id": payment.order_id,
-                "payment_status": payment.status,
-                "result": result["result"],
-                "message": result["message"],
-                "ref_id": payment.ref_id,
-            },
+            PaymentStatusResponseSerializer(payload).data,
             status=status.HTTP_200_OK,
         )

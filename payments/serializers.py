@@ -1,4 +1,4 @@
-"""Request/response serializers used for OpenAPI documentation of payment views."""
+"""Serializers for payment API request/response contracts and OpenAPI."""
 
 from rest_framework import serializers
 
@@ -13,7 +13,10 @@ class StartPaymentResponseSerializer(serializers.Serializer):
     payment_id = serializers.IntegerField()
     order_id = serializers.IntegerField()
     amount = serializers.CharField(
-        help_text="Payment amount as a decimal string.",
+        help_text=(
+            "Payment amount as a decimal string in toman "
+            "(same unit as `Payment.amount`)."
+        ),
     )
     status = serializers.CharField()
     payment_url = serializers.URLField(
@@ -25,14 +28,34 @@ class PaymentDetailErrorSerializer(serializers.Serializer):
     detail = serializers.CharField()
 
 
-class PaymentCallbackResponseSerializer(serializers.Serializer):
-    payment_id = serializers.IntegerField()
+class PaymentStatusQuerySerializer(serializers.Serializer):
+    order_id = serializers.IntegerField(
+        help_text="Order ID owned by the authenticated user.",
+    )
+
+
+class PaymentStatusResponseSerializer(serializers.Serializer):
     order_id = serializers.IntegerField()
-    payment_status = serializers.CharField()
-    result = serializers.CharField()
-    message = serializers.CharField()
-    ref_id = serializers.CharField(
+    order_status = serializers.CharField(
+        help_text="Order status code from the order model.",
+    )
+    payment_status = serializers.CharField(
+        help_text=(
+            "Latest relevant payment status, or `none` when the order "
+            "has no payments. Successful payments are preferred over "
+            "newer pending/failed rows."
+        ),
+    )
+    payment_id = serializers.IntegerField(
         allow_null=True,
         required=False,
-        help_text="Gateway reference id when verification succeeds.",
+    )
+    amount = serializers.CharField(
+        allow_null=True,
+        required=False,
+        help_text=(
+            "Payment amount as a decimal string in toman, matching "
+            "`Payment.amount` / order total storage. The Zarinpal gateway "
+            "converts toman to rial only when calling the gateway API."
+        ),
     )
