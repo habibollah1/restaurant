@@ -423,10 +423,17 @@ class OrderFoodItemSerializer(serializers.ModelSerializer):
 
 
 class UpdateOrderSerializer(serializers.ModelSerializer):
+    """
+    Legacy admin PATCH body shape.
+
+    Direct status updates are rejected by ``OrderViewset.partial_update``;
+    unpaid cancellation must use ``POST /orders/{id}/cancel/``.
+    """
+
     class Meta:
         model = Order
         fields = ['status']
-        
+
 
 class OrderItemSerializer(serializers.ModelSerializer):
     food = OrderFoodItemSerializer(read_only=True)

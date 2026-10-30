@@ -269,7 +269,7 @@ class OrderAPITest(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_admin_can_update_order_status(self):
+    def test_admin_direct_status_patch_is_rejected(self):
         User = get_user_model()
 
         admin = User.objects.create_superuser(
@@ -294,10 +294,10 @@ class OrderAPITest(TestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 400)
 
         order.refresh_from_db()
-        self.assertEqual(order.status, 'C')
+        self.assertEqual(order.status, 'u')
 
     def test_admin_can_delete_order(self):
         User = get_user_model()

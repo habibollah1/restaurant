@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count
 from django.urls import reverse
 from django.utils.html import format_html
@@ -82,7 +83,34 @@ class CommentAdmin(admin.ModelAdmin):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
+    """
+    Order status must not be edited freely here.
+
+    Unpaid cancellation goes through ``POST /orders/{id}/cancel/`` /
+    ``menu.order_status.cancel_order``. Paid settlement is payment-only.
+    """
+
     list_display = ['id', 'customer', 'datetime_created', 'status']
+    readonly_fields = ['status']
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.payments.exists():
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_model(self, request, obj):
+        if obj.payments.exists():
+            raise PermissionDenied(
+                "Orders with payment records cannot be deleted."
+            )
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        if queryset.filter(payments__isnull=False).distinct().exists():
+            raise PermissionDenied(
+                "Orders with payment records cannot be deleted."
+            )
+        super().delete_queryset(request, queryset)
 
 
 @admin.register(OrderItem)

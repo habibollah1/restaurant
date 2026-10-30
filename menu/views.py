@@ -13,6 +13,7 @@ from django.db import transaction
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem, CouponUsage
+from .order_status import OrderNotCancelableError, cancel_order
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer,  ApplyCouponSerializer
@@ -27,6 +28,7 @@ from .schema import (
     GUEST_CART_TOKEN_PARAMETER,
     ORDER_ITEM_ID_PATH_PARAMETER,
     ORDER_PK_PATH_PARAMETER,
+    OrderConflictSerializer,
 )
 
 
@@ -479,8 +481,27 @@ class CartItemViewSet(ModelViewSet):
     retrieve=extend_schema(responses={200: OrderSerializer}),
     partial_update=extend_schema(
         request=UpdateOrderSerializer,
-        responses={200: OrderForAdminSerializer},
-        description="Admin-only order status update.",
+        responses={
+            400: OpenApiResponse(
+                description=(
+                    "Direct status updates are rejected. "
+                    "Cancel unpaid orders via POST /orders/{id}/cancel/."
+                ),
+            ),
+        },
+        description=(
+            "Direct order status PATCH is disabled. "
+            "Use POST /orders/{id}/cancel/ for controlled cancellation."
+        ),
+    ),
+    destroy=extend_schema(
+        responses={
+            204: OpenApiResponse(description="Order deleted."),
+            409: OpenApiResponse(
+                response=OrderConflictSerializer,
+                description="Order has payment records and cannot be deleted.",
+            ),
+        },
     ),
 )
 class OrderViewset(ModelViewSet):
@@ -532,7 +553,97 @@ class OrderViewset(ModelViewSet):
             ).data,
             status=status.HTTP_201_CREATED
         )
-    
+
+    def partial_update(self, request, *args, **kwargs):
+        return Response(
+            {
+                "detail": (
+                    "Direct order status updates are not allowed. "
+                    "Use POST /orders/{id}/cancel/ to cancel an unpaid order."
+                ),
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    def update(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        with transaction.atomic():
+            try:
+                order = (
+                    self.get_queryset()
+                    .select_for_update()
+                    .get(pk=kwargs["pk"])
+                )
+            except Order.DoesNotExist:
+                return Response(status=status.HTTP_404_NOT_FOUND)
+
+            if order.payments.exists():
+                return Response(
+                    {
+                        "detail": (
+                            "Orders with payment records cannot be deleted."
+                        ),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            order.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: OrderSerializer,
+            401: OpenApiResponse(description="Authentication required."),
+            404: OpenApiResponse(description="Order not found for this user."),
+            409: OpenApiResponse(
+                response=OrderConflictSerializer,
+                description="Order cannot be canceled (e.g. already paid).",
+            ),
+        },
+        description=(
+            "Cancel an unpaid order owned by the authenticated customer "
+            "(staff may cancel any unpaid order). Idempotent when already "
+            "canceled. Does not alter PENDING payment rows."
+        ),
+    )
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        order = self.get_object()
+        try:
+            canceled = cancel_order(order.pk)
+        except OrderNotCancelableError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        canceled = Order.objects.select_related(
+            'coupon',
+            'customer__user',
+        ).prefetch_related(
+            Prefetch(
+                'items',
+                queryset=OrderItem.objects.select_related('food'),
+            )
+        ).get(pk=canceled.pk)
+
+        serializer_class = (
+            OrderForAdminSerializer
+            if request.user.is_staff
+            else OrderSerializer
+        )
+        return Response(
+            serializer_class(
+                canceled,
+                context=self.get_serializer_context(),
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
 
 @extend_schema_view(
     list=extend_schema(parameters=[ORDER_PK_PATH_PARAMETER]),

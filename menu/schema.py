@@ -65,3 +65,10 @@ CategoryConflictSerializer = inline_serializer(
         "error": serializers.CharField(),
     },
 )
+
+OrderConflictSerializer = inline_serializer(
+    name="OrderConflict",
+    fields={
+        "detail": serializers.CharField(),
+    },
+)

@@ -3,6 +3,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from menu.models import Order
+from menu.order_status import (
+    OrderStatusTransitionError,
+    mark_order_paid,
+)
 from .models import Payment
 from .gateways.zarinpal import (
     ZarinpalGateway,
@@ -156,14 +160,10 @@ def _finalize_successful_verification(payment, *, ref_id):
             pk=locked_payment.pk
         ).exists()
 
-        order_not_payable = (
-            locked_order.status != Order.STATUS_ORDER_UNPAID
-        )
-
         locked_payment.ref_id = str(ref_id)
         locked_payment.verified_at = timezone.now()
 
-        if another_success_exists or order_not_payable:
+        def mark_duplicate():
             locked_payment.status = Payment.Status.DUPLICATE
             locked_payment.failure_message = (
                 "Gateway confirmed this payment, but the order "
@@ -178,7 +178,6 @@ def _finalize_successful_verification(payment, *, ref_id):
                     "failure_message",
                 ]
             )
-
             return {
                 "payment": locked_payment,
                 "result": "duplicate",
@@ -187,6 +186,20 @@ def _finalize_successful_verification(payment, *, ref_id):
                     "applied to the order. Manual review is required."
                 ),
             }
+
+        # Under select_for_update, order status cannot change until we
+        # commit/rollback. Non-UNPAID (including CANCELED) must not become
+        # a normal SUCCESS settlement.
+        if (
+            another_success_exists
+            or locked_order.status != Order.STATUS_ORDER_UNPAID
+        ):
+            return mark_duplicate()
+
+        try:
+            mark_order_paid(locked_order)
+        except OrderStatusTransitionError:
+            return mark_duplicate()
 
         locked_payment.status = Payment.Status.SUCCESS
         locked_payment.failure_message = ""
@@ -198,9 +211,6 @@ def _finalize_successful_verification(payment, *, ref_id):
                 "failure_message",
             ]
         )
-
-        locked_order.status = Order.STATUS_ORDER_PAID
-        locked_order.save(update_fields=["status"])
 
     return {
         "payment": locked_payment,

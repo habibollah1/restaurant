@@ -129,6 +129,7 @@ class OrderExtraAPITest(TestCase):
             format="json",
         )
 
+        # Direct PATCH is fully disabled; invalid payloads still get 400.
         self.assertEqual(
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
