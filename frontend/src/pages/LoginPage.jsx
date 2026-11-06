@@ -5,17 +5,7 @@ import heroFeast from '../assets/illustrations/hero-feast.svg'
 import { benefits, restaurantName, restaurantSlogan } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
 import { getAccessToken, login } from '../services/auth'
-
-/**
- * Only same-origin relative paths (e.g. /checkout?x=1).
- * Rejects protocol-relative //host, absolute URLs, and backslashes.
- */
-function resolveReturnPath(from) {
-  if (typeof from !== 'string' || from.length === 0) return '/'
-  if (!from.startsWith('/') || from.startsWith('//')) return '/'
-  if (from.includes('://') || from.includes('\\')) return '/'
-  return from
-}
+import { carryAuthState, resolveReturnPath } from '../utils/authNavigation'
 
 function resolveLoginError(error) {
   if (error instanceof ApiError) {
@@ -101,6 +91,7 @@ function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const signupSuccess = Boolean(location.state?.signupSuccess)
 
   if (getAccessToken()) {
     return <Navigate to={returnTo} replace />
@@ -245,6 +236,15 @@ function LoginPage() {
                 </p>
               </header>
 
+              {signupSuccess ? (
+                <p
+                  role="status"
+                  className="mb-4 rounded-2xl border border-forest/15 bg-sage/40 px-4 py-3 text-sm text-forest"
+                >
+                  ثبت‌نام با موفقیت انجام شد. اکنون می‌توانید وارد شوید.
+                </p>
+              ) : null}
+
               <form className="space-y-4" onSubmit={handleSubmit} noValidate>
                 <div className="space-y-1.5">
                   <label
@@ -377,6 +377,7 @@ function LoginPage() {
                 حساب کاربری ندارید؟{' '}
                 <Link
                   to="/register"
+                  state={carryAuthState(location.state)}
                   className="font-semibold text-accent transition-colors hover:text-forest"
                 >
                   ثبت‌نام کنید

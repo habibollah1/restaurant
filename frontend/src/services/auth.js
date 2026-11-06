@@ -18,6 +18,37 @@ export function getCurrentUser(options = {}) {
   })
 }
 
+/**
+ * POST /auth/users/ — create account (+ Customer via address).
+ * Does not store tokens or emit auth-change; caller must send user to Login.
+ */
+export function register({
+  username,
+  email,
+  password,
+  address,
+  first_name,
+  last_name,
+}) {
+  const body = {
+    username,
+    email,
+    password,
+    address,
+  }
+  if (first_name != null && String(first_name).trim() !== '') {
+    body.first_name = String(first_name).trim()
+  }
+  if (last_name != null && String(last_name).trim() !== '') {
+    body.last_name = String(last_name).trim()
+  }
+
+  return api.post('/auth/users/', body, {
+    auth: false,
+    skipAuthRefresh: true,
+  })
+}
+
 export function login({ username, password }) {
   return api
     .post(
