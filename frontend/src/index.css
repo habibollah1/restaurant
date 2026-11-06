@@ -19,6 +19,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  overflow-x: hidden;
   background-color: #f7f3e8;
   color: #24352b;
   font-family: var(--font-sans);
@@ -35,6 +36,7 @@ body {
 .category-scroll {
   scrollbar-width: thin;
   scrollbar-color: #dde8d8 transparent;
+  -webkit-overflow-scrolling: touch;
 }
 
 .category-scroll::-webkit-scrollbar {
@@ -44,4 +46,19 @@ body {
 .category-scroll::-webkit-scrollbar-thumb {
   background: #dde8d8;
   border-radius: 999px;
+}
+
+/* Subtle Iranian geometric motif used as decorative atmosphere */
+.persian-motif {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(217, 154, 69, 0.14) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 78% 30%, rgba(31, 77, 58, 0.1) 0 1.5px, transparent 2px),
+    linear-gradient(
+      135deg,
+      transparent 46%,
+      rgba(31, 77, 58, 0.045) 46%,
+      rgba(31, 77, 58, 0.045) 54%,
+      transparent 54%
+    );
+  background-size: 28px 28px, 36px 36px, 64px 64px;
 }

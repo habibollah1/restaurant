@@ -16,41 +16,10 @@ function FeaturedFoodsSection() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="sm:col-span-2 xl:col-span-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {featuredFoods.map((food) => (
-              <FoodCard key={food.id} food={food} />
-            ))}
-          </div>
-        </div>
-
-        <aside className="relative overflow-hidden rounded-[1.5rem] bg-forest p-6 text-ivory shadow-[0_12px_30px_rgba(31,77,58,0.22)] sm:col-span-2 xl:col-span-1">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -left-8 -bottom-10 h-36 w-36 rounded-full bg-sage/20 blur-2xl"
-          />
-          <div className="relative flex h-full min-h-56 flex-col justify-between gap-6 xl:min-h-full">
-            <div className="space-y-3">
-              <p className="text-xs font-semibold tracking-wide text-sage">
-                پیشنهاد هفته
-              </p>
-              <h3 className="text-xl font-extrabold leading-8">
-                تخفیف ویژه آخر هفته
-              </h3>
-              <p className="text-3xl font-extrabold text-accent">تا ۳۰٪ تخفیف</p>
-              <p className="text-sm leading-6 text-sage">
-                روی منتخبی از کباب‌ها و خورشت‌های محبوب پارسیان.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="inline-flex w-full items-center justify-center rounded-full bg-accent px-4 py-3 text-sm font-bold text-ink transition-opacity hover:opacity-90"
-            >
-              مشاهده پیشنهادها
-            </button>
-          </div>
-        </aside>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {featuredFoods.map((food) => (
+          <FoodCard key={food.id} food={food} />
+        ))}
       </div>
     </section>
   )

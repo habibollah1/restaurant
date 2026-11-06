@@ -44,29 +44,24 @@ function BenefitIcon({ type }) {
 
 function BenefitsSection() {
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-10 md:px-6 md:pb-14">
-      <div className="rounded-[1.5rem] border border-forest/8 bg-cream px-2 py-2 md:px-3">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {benefits.map((item, index) => (
-            <div
+    <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
+      <div className="rounded-[1.5rem] border border-forest/8 bg-ivory px-2 py-2 shadow-[0_6px_20px_rgba(36,53,43,0.04)] md:px-3">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {benefits.map((item) => (
+            <li
               key={item.id}
-              className={[
-                'flex gap-3 rounded-[1.15rem] bg-ivory/80 px-4 py-4',
-                index < benefits.length - 1
-                  ? 'lg:border-l lg:border-forest/8'
-                  : '',
-              ].join(' ')}
+              className="flex items-start gap-3 rounded-[1.15rem] bg-cream/50 px-4 py-4"
             >
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage text-forest">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sage text-forest">
                 <BenefitIcon type={item.icon} />
               </span>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <p className="text-sm font-bold text-ink">{item.title}</p>
                 <p className="text-xs leading-6 text-muted">{item.description}</p>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   )
