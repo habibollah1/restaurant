@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import BrandLogo from './BrandLogo'
 import { restaurantName, restaurantSlogan } from '../data/homeSampleData'
+import {
+  getAccessToken,
+  getCurrentUser,
+  logout,
+} from '../services/auth'
+import { AUTH_CHANGE_EVENT } from '../services/tokenStorage'
 
 const navItems = [
   { to: '/', label: 'صفحه اصلی', end: true, type: 'nav' },
@@ -26,7 +32,54 @@ const plainLinkClass =
 function Header() {
   const { itemCount } = useCart()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [authed, setAuthed] = useState(() => Boolean(getAccessToken()))
+  const [accountLabel, setAccountLabel] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
+  const loggingOutRef = useRef(false)
   const badgeLabel = itemCount > 0 ? itemCount.toLocaleString('fa-IR') : null
+
+  useEffect(() => {
+    const syncAuth = () => {
+      const nextAuthed = Boolean(getAccessToken())
+      setAuthed(nextAuthed)
+      if (!nextAuthed) {
+        setAccountLabel('')
+      }
+    }
+    window.addEventListener(AUTH_CHANGE_EVENT, syncAuth)
+    window.addEventListener('storage', syncAuth)
+    return () => {
+      window.removeEventListener(AUTH_CHANGE_EVENT, syncAuth)
+      window.removeEventListener('storage', syncAuth)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!authed) return undefined
+
+    const controller = new AbortController()
+    let alive = true
+
+    ;(async () => {
+      try {
+        const user = await getCurrentUser({ signal: controller.signal })
+        if (!alive || controller.signal.aborted) return
+        const label =
+          (typeof user?.username === 'string' && user.username.trim()) ||
+          (typeof user?.first_name === 'string' && user.first_name.trim()) ||
+          'حساب من'
+        setAccountLabel(label)
+      } catch {
+        if (!alive || controller.signal.aborted) return
+        setAccountLabel('حساب من')
+      }
+    })()
+
+    return () => {
+      alive = false
+      controller.abort()
+    }
+  }, [authed])
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -36,6 +89,19 @@ function Header() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [menuOpen])
+
+  const handleLogout = async () => {
+    if (loggingOutRef.current) return
+    loggingOutRef.current = true
+    setLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      loggingOutRef.current = false
+      setLoggingOut(false)
+      setMenuOpen(false)
+    }
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-forest/8 bg-cream/95 shadow-[0_1px_0_rgba(36,53,43,0.04)] backdrop-blur-md">
@@ -104,12 +170,33 @@ function Header() {
               </span>
             ) : null}
           </Link>
-          <Link
-            to="/login"
-            className="hidden rounded-full border border-forest/12 bg-ivory px-4 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60 md:inline-flex"
-          >
-            حساب کاربری
-          </Link>
+
+          {authed ? (
+            <div className="hidden items-center gap-2 md:flex">
+              <span
+                className="max-w-[9rem] truncate rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest"
+                title={accountLabel || 'حساب من'}
+              >
+                {accountLabel || '…'}
+              </span>
+              <button
+                type="button"
+                className="inline-flex rounded-full border border-accent/35 bg-cream px-4 py-2 text-sm font-semibold text-forest transition-colors hover:bg-accent/15 disabled:opacity-50"
+                onClick={handleLogout}
+                disabled={loggingOut}
+              >
+                {loggingOut ? 'خروج…' : 'خروج'}
+              </button>
+            </div>
+          ) : (
+            <Link
+              to="/login"
+              className="hidden rounded-full border border-forest/12 bg-ivory px-4 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60 md:inline-flex"
+            >
+              ورود
+            </Link>
+          )}
+
           <button
             type="button"
             className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-forest/12 bg-ivory text-forest lg:hidden"
@@ -168,13 +255,33 @@ function Header() {
                 </NavLink>
               )
             })}
-            <Link
-              to="/login"
-              className="mt-1 rounded-full bg-forest px-3 py-2.5 text-center text-sm font-medium text-ivory"
-              onClick={() => setMenuOpen(false)}
-            >
-              حساب کاربری
-            </Link>
+
+            {authed ? (
+              <>
+                <p className="mt-2 px-3.5 text-xs text-muted">
+                  وارد شده به‌عنوان{' '}
+                  <span className="font-semibold text-forest">
+                    {accountLabel || 'کاربر'}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className="mt-1 rounded-full border border-accent/35 bg-ivory px-3 py-2.5 text-center text-sm font-semibold text-forest disabled:opacity-50"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                >
+                  {loggingOut ? 'در حال خروج…' : 'خروج از حساب'}
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="mt-1 rounded-full bg-forest px-3 py-2.5 text-center text-sm font-medium text-ivory"
+                onClick={() => setMenuOpen(false)}
+              >
+                ورود به حساب
+              </Link>
+            )}
           </nav>
         </div>
       ) : null}

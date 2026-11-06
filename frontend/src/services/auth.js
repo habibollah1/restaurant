@@ -8,8 +8,15 @@ import api, {
 
 /**
  * Thin auth endpoints for SimpleJWT + Djoser routes under /auth/.
- * Full Login/Register UI belongs to a later phase.
  */
+
+/** GET /auth/users/me/ — auth account fields (not customer address). */
+export function getCurrentUser(options = {}) {
+  return api.get('/auth/users/me/', {
+    auth: true,
+    ...options,
+  })
+}
 
 export function login({ username, password }) {
   return api
