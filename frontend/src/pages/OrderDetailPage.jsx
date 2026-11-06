@@ -3,9 +3,11 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
 import { ApiError } from '../services/api'
 import { cancelOrder, getOrder } from '../services/orders'
+import { startPayment } from '../services/payments'
 import { getAccessToken } from '../services/tokenStorage'
 import {
   ORDER_STATUS_CANCELED,
+  ORDER_STATUS_PAID,
   ORDER_STATUS_UNPAID,
   formatOrderDateTime,
   formatOrderMoney,
@@ -29,6 +31,45 @@ function formatApiError(error, fallback) {
   return fallback
 }
 
+/**
+ * Classify POST /payments/start/ business errors from Backend detail text.
+ * Backend maps PaymentError subclasses to HTTP 400 with English detail.
+ */
+function resolvePaymentStartError(error) {
+  const detail = formatApiError(error, 'شروع پرداخت ناموفق بود.')
+
+  if (/already been paid|successful payment already exists/i.test(detail)) {
+    return {
+      kind: 'already_paid',
+      text: detail,
+    }
+  }
+  if (/canceled orders cannot|not available for payment/i.test(detail)) {
+    return {
+      kind: 'not_payable',
+      text: detail,
+    }
+  }
+  if (/does not require gateway payment/i.test(detail)) {
+    return {
+      kind: 'free_order',
+      text: detail,
+    }
+  }
+  if (
+    /initialization is already in progress|outcome is unknown|Do not retry/i.test(
+      detail,
+    )
+  ) {
+    return {
+      kind: 'in_progress',
+      text: detail,
+    }
+  }
+
+  return { kind: 'generic', text: detail }
+}
+
 function OrderDetailPage() {
   const { id } = useParams()
   const location = useLocation()
@@ -49,6 +90,10 @@ function OrderDetailPage() {
   const [refreshWarning, setRefreshWarning] = useState('')
   const cancelingRef = useRef(false)
 
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState('')
+  const payingRef = useRef(false)
+
   useEffect(() => {
     if (!isLoggedIn || !id) return undefined
 
@@ -65,6 +110,7 @@ function OrderDetailPage() {
       setCancelError('')
       setCancelSuccess('')
       setRefreshWarning('')
+      setPayError('')
 
       try {
         const payload = await getOrder(id, { signal: controller.signal })
@@ -113,10 +159,81 @@ function OrderDetailPage() {
   }
 
   const statusMeta = getOrderStatusMeta(order?.status)
-  const canCancel = order?.status === ORDER_STATUS_UNPAID && !canceling
+  const canCancel =
+    order?.status === ORDER_STATUS_UNPAID && !canceling && !paying
+  const canPay =
+    order?.status === ORDER_STATUS_UNPAID && !paying && !canceling
+
+  const handleStartPayment = async () => {
+    if (
+      !order?.id ||
+      payingRef.current ||
+      cancelingRef.current ||
+      order.status !== ORDER_STATUS_UNPAID
+    ) {
+      return
+    }
+
+    const orderId = order.id
+    payingRef.current = true
+    setPaying(true)
+    setPayError('')
+    setCancelError('')
+
+    try {
+      const result = await startPayment({ order_id: orderId })
+      const paymentUrl = result?.payment_url
+
+      if (!paymentUrl || typeof paymentUrl !== 'string') {
+        payingRef.current = false
+        setPaying(false)
+        setPayError('آدرس درگاه پرداخت دریافت نشد. لطفاً دوباره تلاش کنید.')
+        return
+      }
+
+      // Keep lock until the browser leaves this page for the gateway.
+      window.location.assign(paymentUrl)
+    } catch (error) {
+      const resolved = resolvePaymentStartError(error)
+      setPayError(resolved.text)
+
+      if (
+        resolved.kind === 'already_paid' ||
+        resolved.kind === 'not_payable'
+      ) {
+        try {
+          const refreshed = await getOrder(orderId)
+          setOrder(refreshed)
+          setStatus('ready')
+        } catch {
+          if (resolved.kind === 'already_paid') {
+            setOrder((previous) =>
+              previous
+                ? { ...previous, status: ORDER_STATUS_PAID }
+                : previous,
+            )
+          } else if (/canceled orders cannot/i.test(resolved.text)) {
+            setOrder((previous) =>
+              previous
+                ? { ...previous, status: ORDER_STATUS_CANCELED }
+                : previous,
+            )
+          }
+        }
+      }
+
+      payingRef.current = false
+      setPaying(false)
+    }
+  }
 
   const handleCancel = async () => {
-    if (!order?.id || cancelingRef.current || order.status !== ORDER_STATUS_UNPAID) {
+    if (
+      !order?.id ||
+      cancelingRef.current ||
+      payingRef.current ||
+      order.status !== ORDER_STATUS_UNPAID
+    ) {
       return
     }
 
@@ -331,15 +448,36 @@ function OrderDetailPage() {
                 </p>
               ) : null}
 
-              {order.status === ORDER_STATUS_UNPAID ? (
-                <button
-                  type="button"
-                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-accent/40 bg-cream px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/20 disabled:opacity-50"
-                  disabled={!canCancel}
-                  onClick={handleCancel}
+              {payError ? (
+                <p
+                  role="alert"
+                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
                 >
-                  {canceling ? 'در حال لغو…' : 'لغو سفارش'}
-                </button>
+                  {payError}
+                </p>
+              ) : null}
+
+              {order.status === ORDER_STATUS_UNPAID ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
+                    disabled={!canPay}
+                    onClick={handleStartPayment}
+                  >
+                    {paying
+                      ? 'در حال انتقال به درگاه…'
+                      : `پرداخت ${formatOrderMoney(order.total_price)} تومان`}
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-accent/40 bg-cream px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/20 disabled:opacity-50"
+                    disabled={!canCancel}
+                    onClick={handleCancel}
+                  >
+                    {canceling ? 'در حال لغو…' : 'لغو سفارش'}
+                  </button>
+                </div>
               ) : null}
             </aside>
           </div>
