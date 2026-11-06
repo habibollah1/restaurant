@@ -23,12 +23,14 @@ function HomePage() {
   const [categories, setCategories] = useState([])
   const [categoriesStatus, setCategoriesStatus] = useState('loading')
   const [categoriesError, setCategoriesError] = useState('')
+  const [categoriesReloadKey, setCategoriesReloadKey] = useState(0)
 
   const [activeCategoryId, setActiveCategoryId] = useState(ALL_CATEGORY_ID)
 
   const [foods, setFoods] = useState([])
   const [foodsStatus, setFoodsStatus] = useState('loading')
   const [foodsError, setFoodsError] = useState('')
+  const [foodsReloadKey, setFoodsReloadKey] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -64,7 +66,7 @@ function HomePage() {
       alive = false
       controller.abort()
     }
-  }, [])
+  }, [categoriesReloadKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -75,6 +77,7 @@ function HomePage() {
       setFoodsError('')
       try {
         const params = { page: 1 }
+        // Synthetic "all" must not send category=all to DjangoFilterBackend.
         if (activeCategoryId !== ALL_CATEGORY_ID) {
           params.category = activeCategoryId
         }
@@ -97,7 +100,7 @@ function HomePage() {
       alive = false
       controller.abort()
     }
-  }, [activeCategoryId])
+  }, [activeCategoryId, foodsReloadKey])
 
   return (
     <div className="overflow-x-clip bg-cream">
@@ -108,11 +111,13 @@ function HomePage() {
         onSelect={setActiveCategoryId}
         status={categoriesStatus}
         errorMessage={categoriesError}
+        onRetry={() => setCategoriesReloadKey((value) => value + 1)}
       />
       <FeaturedFoodsSection
         foods={foods}
         status={foodsStatus}
         errorMessage={foodsError}
+        onRetry={() => setFoodsReloadKey((value) => value + 1)}
       />
       <PromoBanner />
       <BenefitsSection />

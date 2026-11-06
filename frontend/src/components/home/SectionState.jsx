@@ -1,4 +1,10 @@
-function SectionState({ status, errorMessage, emptyMessage, children }) {
+function SectionState({
+  status,
+  errorMessage,
+  emptyMessage,
+  onRetry,
+  children,
+}) {
   if (status === 'loading') {
     return (
       <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-6 text-sm text-muted">
@@ -9,12 +15,21 @@ function SectionState({ status, errorMessage, emptyMessage, children }) {
 
   if (status === 'error') {
     return (
-      <p
+      <div
         role="alert"
         className="rounded-2xl border border-accent/30 bg-ivory px-4 py-6 text-sm text-forest"
       >
-        {errorMessage || 'دریافت اطلاعات با خطا مواجه شد. لطفاً دوباره تلاش کنید.'}
-      </p>
+        <p>{errorMessage || 'دریافت اطلاعات با خطا مواجه شد. لطفاً دوباره تلاش کنید.'}</p>
+        {typeof onRetry === 'function' ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 inline-flex min-h-10 items-center justify-center rounded-full bg-forest px-4 text-xs font-semibold text-ivory transition-opacity hover:opacity-90"
+          >
+            تلاش مجدد
+          </button>
+        ) : null}
+      </div>
     )
   }
 

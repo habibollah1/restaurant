@@ -5,6 +5,7 @@ function FeaturedFoodsSection({
   foods = [],
   status = 'ready',
   errorMessage,
+  onRetry,
 }) {
   return (
     <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
@@ -24,6 +25,7 @@ function FeaturedFoodsSection({
         status={status}
         errorMessage={errorMessage}
         emptyMessage="غذایی برای نمایش در این دسته پیدا نشد."
+        onRetry={onRetry}
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {foods.map((food) => (

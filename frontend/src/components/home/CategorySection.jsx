@@ -7,6 +7,7 @@ function CategorySection({
   onSelect,
   status = 'ready',
   errorMessage,
+  onRetry,
 }) {
   return (
     <section className="mx-auto max-w-6xl px-4 pb-2 md:px-6 md:pb-4">
@@ -23,6 +24,7 @@ function CategorySection({
         status={status}
         errorMessage={errorMessage}
         emptyMessage="هنوز دسته‌بندی‌ای ثبت نشده است."
+        onRetry={onRetry}
       >
         <div className="category-scroll -mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 md:mx-0 md:px-0">
           {categories.map((category) => (
