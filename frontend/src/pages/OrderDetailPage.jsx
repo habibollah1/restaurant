@@ -81,6 +81,8 @@ function OrderDetailPage() {
 
   const [order, setOrder] = useState(seed)
   const [status, setStatus] = useState(seed ? 'ready' : 'loading')
+  /** True only after a successful GET /orders/{id}/ for the current route id. */
+  const [orderVerified, setOrderVerified] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -99,12 +101,18 @@ function OrderDetailPage() {
 
     const controller = new AbortController()
     let alive = true
+    const requestedId = String(id)
 
     ;(async () => {
       const hasSeed = isCompatibleOrderSeed(seed, id)
+      // Never trust previous verification across loads / id changes.
+      setOrderVerified(false)
       if (!hasSeed) {
         setStatus('loading')
         setOrder(null)
+      } else {
+        setOrder(seed)
+        setStatus('ready')
       }
       setErrorMessage('')
       setCancelError('')
@@ -115,12 +123,16 @@ function OrderDetailPage() {
       try {
         const payload = await getOrder(id, { signal: controller.signal })
         if (!alive || controller.signal.aborted) return
+        if (String(payload?.id) !== requestedId) return
+
         setOrder(payload)
+        setOrderVerified(true)
         setStatus('ready')
         setRefreshWarning('')
       } catch (error) {
         if (!alive || controller.signal.aborted) return
 
+        setOrderVerified(false)
         if (hasSeed) {
           setStatus('error')
           setErrorMessage(
@@ -159,13 +171,22 @@ function OrderDetailPage() {
   }
 
   const statusMeta = getOrderStatusMeta(order?.status)
+  const actionsUnlocked =
+    orderVerified && status === 'ready' && order != null
   const canCancel =
-    order?.status === ORDER_STATUS_UNPAID && !canceling && !paying
+    actionsUnlocked &&
+    order.status === ORDER_STATUS_UNPAID &&
+    !canceling &&
+    !paying
   const canPay =
-    order?.status === ORDER_STATUS_UNPAID && !paying && !canceling
+    actionsUnlocked &&
+    order.status === ORDER_STATUS_UNPAID &&
+    !paying &&
+    !canceling
 
   const handleStartPayment = async () => {
     if (
+      !orderVerified ||
       !order?.id ||
       payingRef.current ||
       cancelingRef.current ||
@@ -229,6 +250,7 @@ function OrderDetailPage() {
 
   const handleCancel = async () => {
     if (
+      !orderVerified ||
       !order?.id ||
       cancelingRef.current ||
       payingRef.current ||
@@ -325,6 +347,9 @@ function OrderDetailPage() {
                 className="rounded-2xl border border-accent/30 bg-ivory px-4 py-3 text-sm text-forest"
               >
                 <p>{errorMessage}</p>
+                <p className="mt-1 text-xs text-muted">
+                  تا دریافت موفق جزئیات از سرور، پرداخت و لغو در دسترس نیست.
+                </p>
                 <button
                   type="button"
                   className="mt-2 text-xs font-semibold text-forest underline"
@@ -333,6 +358,12 @@ function OrderDetailPage() {
                   تلاش مجدد
                 </button>
               </div>
+            ) : null}
+
+            {!orderVerified && status === 'ready' && !errorMessage ? (
+              <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-3 text-sm text-muted">
+                در حال همگام‌سازی جزئیات سفارش با سرور…
+              </p>
             ) : null}
 
             <header className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
@@ -457,7 +488,7 @@ function OrderDetailPage() {
                 </p>
               ) : null}
 
-              {order.status === ORDER_STATUS_UNPAID ? (
+              {actionsUnlocked && order.status === ORDER_STATUS_UNPAID ? (
                 <div className="space-y-2">
                   <button
                     type="button"
