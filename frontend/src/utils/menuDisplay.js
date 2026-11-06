@@ -88,6 +88,31 @@ export function mapFoodForCard(food) {
   }
 }
 
+/**
+ * Map FoodDetailSerializer payload for the detail page.
+ * Related items reuse FoodListSerializer → mapFoodForCard.
+ */
+export function mapFoodDetail(food) {
+  const illustration = pickIllustration(food)
+  const discountPercent = discountPercentFromPrices(food.price, food.final_price)
+  const hasDiscount = discountPercent != null && discountPercent > 0
+
+  return {
+    id: food.id,
+    name: food.name ?? 'بدون نام',
+    description: food.description ?? '',
+    categoryName: food.category?.name ?? '',
+    price: formatToman(food.final_price ?? food.price),
+    originalPrice: hasDiscount ? formatToman(food.price) : null,
+    discountPercent: hasDiscount ? discountPercent : null,
+    image: illustration.src,
+    imageTone: illustration.tone,
+    relatedFoods: Array.isArray(food.related_foods)
+      ? food.related_foods.map(mapFoodForCard)
+      : [],
+  }
+}
+
 export function unwrapListPayload(payload) {
   if (Array.isArray(payload)) return payload
   if (payload && Array.isArray(payload.results)) return payload.results
