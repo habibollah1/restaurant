@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { categories as initialCategories } from '../../data/homeSampleData'
 import CategoryCard from './CategoryCard'
+import SectionState from './SectionState'
 
-function CategorySection() {
-  const [activeId, setActiveId] = useState(
-    initialCategories.find((item) => item.active)?.id ?? initialCategories[0].id,
-  )
-
+function CategorySection({
+  categories = [],
+  activeId,
+  onSelect,
+  status = 'ready',
+  errorMessage,
+}) {
   return (
     <section className="mx-auto max-w-6xl px-4 pb-2 md:px-6 md:pb-4">
       <div className="mb-4 flex items-end justify-between gap-3">
@@ -18,16 +19,22 @@ function CategorySection() {
         </div>
       </div>
 
-      <div className="category-scroll -mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 md:mx-0 md:px-0">
-        {initialCategories.map((category) => (
-          <CategoryCard
-            key={category.id}
-            category={category}
-            active={category.id === activeId}
-            onSelect={setActiveId}
-          />
-        ))}
-      </div>
+      <SectionState
+        status={status}
+        errorMessage={errorMessage}
+        emptyMessage="هنوز دسته‌بندی‌ای ثبت نشده است."
+      >
+        <div className="category-scroll -mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 md:mx-0 md:px-0">
+          {categories.map((category) => (
+            <CategoryCard
+              key={category.id}
+              category={category}
+              active={category.id === activeId}
+              onSelect={onSelect}
+            />
+          ))}
+        </div>
+      </SectionState>
     </section>
   )
 }

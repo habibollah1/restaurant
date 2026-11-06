@@ -1,7 +1,11 @@
-import { featuredFoods } from '../../data/homeSampleData'
 import FoodCard from './FoodCard'
+import SectionState from './SectionState'
 
-function FeaturedFoodsSection() {
+function FeaturedFoodsSection({
+  foods = [],
+  status = 'ready',
+  errorMessage,
+}) {
   return (
     <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
       <div className="mb-6 flex flex-col gap-2 md:mb-8 md:flex-row md:items-end md:justify-between">
@@ -16,11 +20,17 @@ function FeaturedFoodsSection() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {featuredFoods.map((food) => (
-          <FoodCard key={food.id} food={food} />
-        ))}
-      </div>
+      <SectionState
+        status={status}
+        errorMessage={errorMessage}
+        emptyMessage="غذایی برای نمایش در این دسته پیدا نشد."
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {foods.map((food) => (
+            <FoodCard key={food.id} food={food} />
+          ))}
+        </div>
+      </SectionState>
     </section>
   )
 }
