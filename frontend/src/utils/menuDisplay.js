@@ -118,3 +118,21 @@ export function unwrapListPayload(payload) {
   if (payload && Array.isArray(payload.results)) return payload.results
   return []
 }
+
+/**
+ * Visual props for a CartItemSerializer food snippet (id, name, final_price only).
+ */
+export function mapCartItemVisual(item) {
+  const food = item?.food ?? {}
+  const illustration = pickIllustration(food)
+  return {
+    id: item.id,
+    foodId: food.id,
+    name: food.name ?? 'بدون نام',
+    unitPriceLabel: formatToman(food.final_price),
+    itemTotalLabel: formatToman(item.item_total),
+    quantity: item.quantity ?? 0,
+    image: illustration.src,
+    imageTone: illustration.tone,
+  }
+}

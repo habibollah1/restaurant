@@ -1,8 +1,30 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useCart } from '../../context/CartContext'
 import FoodMedia from './FoodMedia'
 
 function FoodCard({ food }) {
+  const { addItem, isFoodPending } = useCart()
+  const [feedback, setFeedback] = useState(null)
   const hasDiscount = Boolean(food.discountPercent && food.originalPrice)
+  const pending = isFoodPending(food.id)
+
+  const handleAddToCart = async (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (pending) return
+
+    setFeedback(null)
+    try {
+      await addItem(food.id, 1)
+      setFeedback({ type: 'success', text: 'به سبد اضافه شد.' })
+    } catch (error) {
+      setFeedback({
+        type: 'error',
+        text: error?.message || 'افزودن به سبد ناموفق بود.',
+      })
+    }
+  }
 
   return (
     <article className="group flex h-full min-h-0 flex-col overflow-hidden rounded-[1.5rem] border border-forest/8 bg-ivory shadow-[0_8px_24px_rgba(36,53,43,0.05)]">
@@ -70,11 +92,26 @@ function FoodCard({ food }) {
             </Link>
             <button
               type="button"
-              className="inline-flex min-h-10 w-full items-center justify-center rounded-full bg-forest px-3 text-xs font-semibold text-ivory transition-opacity hover:opacity-90"
+              className="inline-flex min-h-10 w-full items-center justify-center rounded-full bg-forest px-3 text-xs font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
+              disabled={pending}
+              onClick={handleAddToCart}
             >
-              افزودن به سبد
+              {pending ? 'در حال افزودن…' : 'افزودن به سبد'}
             </button>
           </div>
+
+          {feedback ? (
+            <p
+              role="status"
+              className={
+                feedback.type === 'error'
+                  ? 'text-xs text-accent'
+                  : 'text-xs text-forest'
+              }
+            >
+              {feedback.text}
+            </p>
+          ) : null}
         </div>
       </div>
     </article>

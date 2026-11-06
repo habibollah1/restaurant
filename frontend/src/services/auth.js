@@ -41,10 +41,13 @@ export function refreshSession() {
       { auth: false, skipAuthRefresh: true },
     )
     .then((tokens) => {
-      setTokens({
-        access: tokens.access,
-        refresh: tokens.refresh || refresh,
-      })
+      setTokens(
+        {
+          access: tokens.access,
+          refresh: tokens.refresh || refresh,
+        },
+        { notifyAuthChange: false },
+      )
       return tokens
     })
 }

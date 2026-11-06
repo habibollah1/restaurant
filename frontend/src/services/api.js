@@ -121,10 +121,14 @@ async function refreshAccessToken() {
 
     // Backend ROTATE_REFRESH_TOKENS + BLACKLIST_AFTER_ROTATION:
     // store the new refresh when provided.
-    setTokens({
-      access,
-      refresh: nextRefresh || refresh,
-    })
+    // Do not emit AUTH_CHANGE — refresh keeps the same cart identity.
+    setTokens(
+      {
+        access,
+        refresh: nextRefresh || refresh,
+      },
+      { notifyAuthChange: false },
+    )
 
     return access
   })()

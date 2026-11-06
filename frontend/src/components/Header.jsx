@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+import { useCart } from '../context/CartContext'
 import BrandLogo from './BrandLogo'
 import { restaurantName, restaurantSlogan } from '../data/homeSampleData'
 
@@ -23,7 +24,9 @@ const plainLinkClass =
   'rounded-full px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-sage/70 hover:text-forest whitespace-nowrap'
 
 function Header() {
+  const { itemCount } = useCart()
   const [menuOpen, setMenuOpen] = useState(false)
+  const badgeLabel = itemCount > 0 ? itemCount.toLocaleString('fa-IR') : null
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -88,11 +91,18 @@ function Header() {
         <div className="flex shrink-0 items-center gap-2">
           <Link
             to="/cart"
-            className="inline-flex items-center gap-1.5 rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
-            aria-label="سبد خرید"
+            className="relative inline-flex items-center gap-1.5 rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+            aria-label={
+              badgeLabel ? `سبد خرید، ${badgeLabel} قلم` : 'سبد خرید'
+            }
           >
             <CartIcon />
             <span className="hidden sm:inline">سبد خرید</span>
+            {badgeLabel ? (
+              <span className="absolute -top-1.5 -left-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-ink">
+                {badgeLabel}
+              </span>
+            ) : null}
           </Link>
           <Link
             to="/login"

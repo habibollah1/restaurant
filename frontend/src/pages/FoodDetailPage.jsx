@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import FoodCard from '../components/home/FoodCard'
 import FoodMedia from '../components/home/FoodMedia'
 import SectionState from '../components/home/SectionState'
+import { useCart } from '../context/CartContext'
 import { ApiError } from '../services/api'
 import { getFood } from '../services/menu'
 import { mapFoodDetail } from '../utils/menuDisplay'
@@ -15,11 +16,16 @@ function resolveErrorMessage(error, fallback) {
 
 function FoodDetailPage() {
   const { id } = useParams()
+  const { addItem, isFoodPending } = useCart()
 
   const [food, setFood] = useState(null)
   const [status, setStatus] = useState('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [quantity, setQuantity] = useState(1)
+  const [cartFeedback, setCartFeedback] = useState(null)
+
+  const adding = food ? isFoodPending(food.id) : false
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,6 +35,8 @@ function FoodDetailPage() {
       setStatus('loading')
       setErrorMessage('')
       setFood(null)
+      setQuantity(1)
+      setCartFeedback(null)
 
       try {
         const payload = await getFood(id, { signal: controller.signal })
@@ -58,6 +66,20 @@ function FoodDetailPage() {
       controller.abort()
     }
   }, [id, reloadKey])
+
+  const handleAddToCart = async () => {
+    if (!food || adding) return
+    setCartFeedback(null)
+    try {
+      await addItem(food.id, quantity)
+      setCartFeedback({ type: 'success', text: 'به سبد خرید اضافه شد.' })
+    } catch (error) {
+      setCartFeedback({
+        type: 'error',
+        text: error?.message || 'افزودن به سبد ناموفق بود.',
+      })
+    }
+  }
 
   return (
     <div className="overflow-x-clip bg-cream">
@@ -134,6 +156,56 @@ function FoodDetailPage() {
                         </span>
                       ) : null}
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                      <div className="inline-flex items-center rounded-full border border-forest/12 bg-ivory">
+                        <button
+                          type="button"
+                          className="inline-flex h-11 w-11 items-center justify-center text-forest disabled:opacity-40"
+                          aria-label="کاهش تعداد"
+                          disabled={adding || quantity <= 1}
+                          onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+                        >
+                          −
+                        </button>
+                        <span className="min-w-8 text-center text-sm font-bold text-ink">
+                          {quantity}
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-flex h-11 w-11 items-center justify-center text-forest disabled:opacity-40"
+                          aria-label="افزایش تعداد"
+                          disabled={adding || quantity >= 32767}
+                          onClick={() =>
+                            setQuantity((value) => Math.min(32767, value + 1))
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none"
+                        disabled={adding}
+                        onClick={handleAddToCart}
+                      >
+                        {adding ? 'در حال افزودن…' : 'افزودن به سبد'}
+                      </button>
+                    </div>
+
+                    {cartFeedback ? (
+                      <p
+                        role="status"
+                        className={
+                          cartFeedback.type === 'error'
+                            ? 'text-sm text-accent'
+                            : 'text-sm text-forest'
+                        }
+                      >
+                        {cartFeedback.text}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 

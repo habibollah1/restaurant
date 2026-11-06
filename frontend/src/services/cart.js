@@ -93,15 +93,31 @@ export async function createGuestCart(options = {}) {
   return cart
 }
 
+/** Shared in-flight create so parallel ensureGuestCart calls do not spawn duplicate guest carts. */
+let ensureGuestCartInFlight = null
+
 /**
  * Ensure a guest cart session exists locally; creates one when missing.
+ * Concurrent callers without a stored session share one create request.
  */
 export async function ensureGuestCart(options = {}) {
   const stored = getStoredGuestCart()
   if (stored) {
     return getCart(stored.id, { guest: true, token: stored.token, ...options })
   }
-  return createGuestCart(options)
+
+  if (ensureGuestCartInFlight) {
+    return ensureGuestCartInFlight
+  }
+
+  // Create without caller's AbortSignal so a cancelled cart *load* cannot
+  // reject a shared in-flight create used by concurrent mutations.
+  const { signal: _signal, ...createOptions } = options
+  ensureGuestCartInFlight = createGuestCart(createOptions).finally(() => {
+    ensureGuestCartInFlight = null
+  })
+
+  return ensureGuestCartInFlight
 }
 
 /** GET /carts/current/ — JWT; creates active customer cart if needed. */
