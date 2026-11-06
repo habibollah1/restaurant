@@ -39,6 +39,21 @@ export function listFoods(params = {}, options = {}) {
   })
 }
 
+/**
+ * Follow DRF absolute pagination links (`next` / `previous`).
+ * api.buildUrl already accepts full http(s) URLs unchanged.
+ */
+export function listFoodsByUrl(url, options = {}) {
+  if (!url) {
+    return Promise.reject(new Error('Pagination URL is required'))
+  }
+
+  return api.get(url, {
+    auth: false,
+    ...options,
+  })
+}
+
 export function getFood(foodId, options = {}) {
   return api.get(`/foods/${foodId}/`, {
     auth: false,
