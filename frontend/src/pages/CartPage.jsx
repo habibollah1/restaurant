@@ -258,6 +258,23 @@ function CartPage() {
                 </form>
               ) : null}
 
+              {isAuthenticated ? (
+                <Link
+                  to="/checkout"
+                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                >
+                  ادامه ثبت سفارش
+                </Link>
+              ) : (
+                <Link
+                  to="/login"
+                  state={{ from: '/checkout' }}
+                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                >
+                  ورود برای ثبت سفارش
+                </Link>
+              )}
+
               <Link
                 to="/menu"
                 className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-4 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
