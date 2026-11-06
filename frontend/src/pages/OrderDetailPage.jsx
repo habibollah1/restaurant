@@ -1,14 +1,351 @@
-import { useParams } from 'react-router-dom'
-import PagePlaceholder from '../components/PagePlaceholder'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import SectionState from '../components/home/SectionState'
+import { ApiError } from '../services/api'
+import { cancelOrder, getOrder } from '../services/orders'
+import { getAccessToken } from '../services/tokenStorage'
+import {
+  ORDER_STATUS_CANCELED,
+  ORDER_STATUS_UNPAID,
+  formatOrderDateTime,
+  formatOrderMoney,
+  getOrderStatusMeta,
+  isCompatibleOrderSeed,
+} from '../utils/orderDisplay'
+
+function formatApiError(error, fallback) {
+  if (error instanceof ApiError) {
+    if (error.details && typeof error.details === 'object') {
+      const parts = Object.values(error.details).flatMap((value) => {
+        if (Array.isArray(value)) return value.map(String)
+        if (value == null) return []
+        return [String(value)]
+      })
+      if (parts.length > 0) return parts.join(' ')
+    }
+    if (error.message) return error.message
+  }
+  if (error?.message) return error.message
+  return fallback
+}
 
 function OrderDetailPage() {
   const { id } = useParams()
+  const location = useLocation()
+  const isLoggedIn = Boolean(getAccessToken())
+
+  const seed = isCompatibleOrderSeed(location.state?.order, id)
+    ? location.state.order
+    : null
+
+  const [order, setOrder] = useState(seed)
+  const [status, setStatus] = useState(seed ? 'ready' : 'loading')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const [canceling, setCanceling] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+  const [cancelSuccess, setCancelSuccess] = useState('')
+  const [refreshWarning, setRefreshWarning] = useState('')
+  const cancelingRef = useRef(false)
+
+  useEffect(() => {
+    if (!isLoggedIn || !id) return undefined
+
+    const controller = new AbortController()
+    let alive = true
+
+    ;(async () => {
+      const hasSeed = isCompatibleOrderSeed(seed, id)
+      if (!hasSeed) {
+        setStatus('loading')
+        setOrder(null)
+      }
+      setErrorMessage('')
+      setCancelError('')
+      setCancelSuccess('')
+      setRefreshWarning('')
+
+      try {
+        const payload = await getOrder(id, { signal: controller.signal })
+        if (!alive || controller.signal.aborted) return
+        setOrder(payload)
+        setStatus('ready')
+        setRefreshWarning('')
+      } catch (error) {
+        if (!alive || controller.signal.aborted) return
+
+        if (hasSeed) {
+          setStatus('error')
+          setErrorMessage(
+            formatApiError(error, 'به‌روزرسانی جزئیات سفارش ناموفق بود.'),
+          )
+          return
+        }
+
+        setOrder(null)
+        if (error instanceof ApiError && error.status === 404) {
+          setStatus('error')
+          setErrorMessage('سفارش موردنظر پیدا نشد.')
+          return
+        }
+        setStatus('error')
+        setErrorMessage(
+          formatApiError(error, 'دریافت جزئیات سفارش ناموفق بود.'),
+        )
+      }
+    })()
+
+    return () => {
+      alive = false
+      controller.abort()
+    }
+  }, [id, isLoggedIn, reloadKey, seed])
+
+  if (!isLoggedIn) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `/orders/${id ?? ''}` }}
+      />
+    )
+  }
+
+  const statusMeta = getOrderStatusMeta(order?.status)
+  const canCancel = order?.status === ORDER_STATUS_UNPAID && !canceling
+
+  const handleCancel = async () => {
+    if (!order?.id || cancelingRef.current || order.status !== ORDER_STATUS_UNPAID) {
+      return
+    }
+
+    const confirmed = window.confirm(
+      `آیا از لغو سفارش #${order.id} مطمئن هستید؟ این عمل برای سفارش پرداخت‌نشده اعمال می‌شود.`,
+    )
+    if (!confirmed) return
+
+    const orderId = order.id
+    cancelingRef.current = true
+    setCanceling(true)
+    setCancelError('')
+    setCancelSuccess('')
+    setRefreshWarning('')
+
+    try {
+      try {
+        await cancelOrder(orderId)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          setCancelError(
+            formatApiError(
+              error,
+              'این سفارش قابل لغو نیست (مثلاً پرداخت شده است).',
+            ),
+          )
+          try {
+            const refreshed = await getOrder(orderId)
+            setOrder(refreshed)
+            setStatus('ready')
+          } catch {
+            // Keep previous snapshot if refresh after 409 fails.
+          }
+        } else {
+          setCancelError(
+            formatApiError(error, 'لغو سفارش ناموفق بود. لطفاً دوباره تلاش کنید.'),
+          )
+        }
+        return
+      }
+
+      // Cancel succeeded independently of the following refresh.
+      setCancelSuccess('سفارش با موفقیت لغو شد.')
+      setOrder((previous) =>
+        previous
+          ? { ...previous, status: ORDER_STATUS_CANCELED }
+          : previous,
+      )
+      setStatus('ready')
+
+      try {
+        const refreshed = await getOrder(orderId)
+        setOrder(refreshed)
+        setRefreshWarning('')
+      } catch {
+        setRefreshWarning(
+          'لغو انجام شد، اما دریافت جزئیات به‌روز ناموفق بود. برای همگام‌سازی دوباره تلاش کنید.',
+        )
+      }
+    } finally {
+      cancelingRef.current = false
+      setCanceling(false)
+    }
+  }
 
   return (
-    <PagePlaceholder
-      title="جزئیات سفارش"
-      description={`مسیر موقت /orders/${id}`}
-    />
+    <div className="overflow-x-clip bg-cream">
+      <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
+        <Link
+          to="/orders"
+          className="mb-6 inline-flex text-sm font-medium text-forest transition-colors hover:text-accent"
+        >
+          بازگشت به فهرست سفارش‌ها
+        </Link>
+
+        {status === 'loading' || (status === 'error' && !order) ? (
+          <SectionState
+            status={status === 'error' ? 'error' : 'loading'}
+            errorMessage={errorMessage}
+            onRetry={() => setReloadKey((value) => value + 1)}
+          />
+        ) : null}
+
+        {order ? (
+          <div className="space-y-6">
+            {status === 'error' && errorMessage ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-accent/30 bg-ivory px-4 py-3 text-sm text-forest"
+              >
+                <p>{errorMessage}</p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-semibold text-forest underline"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                >
+                  تلاش مجدد
+                </button>
+              </div>
+            ) : null}
+
+            <header className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-extrabold text-ink">
+                  سفارش #{order.id}
+                </h1>
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${statusMeta.className}`}
+                >
+                  {statusMeta.label}
+                </span>
+              </div>
+              <p className="text-sm text-muted">
+                تاریخ ثبت: {formatOrderDateTime(order.datetime_created)}
+              </p>
+            </header>
+
+            <section className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-5">
+              <h2 className="text-lg font-extrabold text-ink">اقلام سفارش</h2>
+              {Array.isArray(order.items) && order.items.length > 0 ? (
+                <ul className="space-y-3">
+                  {order.items.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-col gap-2 border-b border-forest/8 pb-3 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-bold text-ink">
+                          {item.food?.name ?? 'غذا'}
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          تعداد: {(item.quantity ?? 0).toLocaleString('fa-IR')} ×{' '}
+                          {formatOrderMoney(item.price)} تومان
+                        </p>
+                      </div>
+                      <p className="text-sm font-extrabold text-forest">
+                        {formatOrderMoney(item.item_total)}
+                        <span className="mr-1 text-xs font-medium text-muted">
+                          تومان
+                        </span>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">قلمی برای این سفارش ثبت نشده است.</p>
+              )}
+            </section>
+
+            <aside className="space-y-4 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
+              <h2 className="text-lg font-extrabold text-ink">خلاصه مالی</h2>
+              <dl className="space-y-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted">جمع اقلام</dt>
+                  <dd className="font-semibold text-ink">
+                    {formatOrderMoney(order.subtotal)} تومان
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted">تخفیف کوپن</dt>
+                  <dd className="font-semibold text-ink">
+                    {formatOrderMoney(order.discount_amount)} تومان
+                  </dd>
+                </div>
+                {order.coupon_code ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted">کد تخفیف</dt>
+                    <dd className="font-semibold text-forest">{order.coupon_code}</dd>
+                  </div>
+                ) : null}
+                <div className="border-t border-forest/8 pt-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="font-bold text-ink">مبلغ قابل پرداخت</dt>
+                    <dd className="text-base font-extrabold text-forest">
+                      {formatOrderMoney(order.total_price)} تومان
+                    </dd>
+                  </div>
+                </div>
+              </dl>
+
+              {cancelSuccess ? (
+                <p
+                  role="status"
+                  className="rounded-2xl border border-forest/15 bg-cream px-4 py-3 text-sm text-forest"
+                >
+                  {cancelSuccess}
+                </p>
+              ) : null}
+
+              {refreshWarning ? (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
+                >
+                  <p>{refreshWarning}</p>
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-semibold text-forest underline"
+                    onClick={() => setReloadKey((value) => value + 1)}
+                  >
+                    تلاش مجدد برای دریافت جزئیات
+                  </button>
+                </div>
+              ) : null}
+
+              {cancelError ? (
+                <p
+                  role="alert"
+                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
+                >
+                  {cancelError}
+                </p>
+              ) : null}
+
+              {order.status === ORDER_STATUS_UNPAID ? (
+                <button
+                  type="button"
+                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-accent/40 bg-cream px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/20 disabled:opacity-50"
+                  disabled={!canCancel}
+                  onClick={handleCancel}
+                >
+                  {canceling ? 'در حال لغو…' : 'لغو سفارش'}
+                </button>
+              ) : null}
+            </aside>
+          </div>
+        ) : null}
+      </section>
+    </div>
   )
 }
 

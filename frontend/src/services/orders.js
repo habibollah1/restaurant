@@ -28,6 +28,21 @@ export function listOrders(options = {}) {
   })
 }
 
+/**
+ * Follow DRF absolute pagination links when the list response is paginated.
+ * Current OrderViewSet returns a plain array (no pagination_class).
+ */
+export function listOrdersByUrl(url, options = {}) {
+  if (!url) {
+    return Promise.reject(new Error('Pagination URL is required'))
+  }
+
+  return api.get(url, {
+    auth: true,
+    ...options,
+  })
+}
+
 /** GET /orders/{id}/ */
 export function getOrder(orderId, options = {}) {
   return api.get(`/orders/${orderId}/`, {
