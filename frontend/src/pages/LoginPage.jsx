@@ -152,9 +152,21 @@ function LoginPage() {
         className="persian-motif pointer-events-none absolute inset-0 opacity-30"
       />
 
-      <div className="relative mx-auto grid min-h-screen max-w-6xl lg:grid-cols-2">
-        {/* Brand panel — left in LTR canvas / start side in RTL */}
-        <section className="relative flex flex-col justify-between overflow-hidden bg-forest px-6 py-8 text-ivory sm:px-8 sm:py-10 lg:min-h-screen lg:px-10 lg:py-12">
+      {/*
+        Physical panel positions follow the approved mock (brand LEFT, form RIGHT).
+        The grid uses dir=ltr so document RTL does not swap columns; each panel
+        restores dir=rtl for Persian copy.
+        Mobile: form first (order-1) for quick access; brand below.
+      */}
+      <div
+        dir="ltr"
+        className="relative grid min-h-screen w-full lg:grid-cols-2"
+      >
+        {/* Brand panel — physical LEFT on desktop */}
+        <section
+          dir="rtl"
+          className="relative order-2 flex flex-col justify-between overflow-hidden bg-forest px-6 py-8 text-ivory sm:px-8 sm:py-10 lg:order-1 lg:min-h-screen lg:px-10 lg:py-12"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_20%,rgba(217,154,69,0.22),transparent_55%),linear-gradient(160deg,rgba(15,40,30,0.2),rgba(15,40,30,0.75))]"
@@ -217,11 +229,14 @@ function LoginPage() {
           </ul>
         </section>
 
-        {/* Form panel */}
-        <section className="relative flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-12 lg:py-12">
+        {/* Form panel — physical RIGHT on desktop */}
+        <section
+          dir="rtl"
+          className="relative order-1 flex flex-col justify-center bg-cream px-4 py-10 sm:px-8 lg:order-2 lg:px-12 lg:py-12"
+        >
           <div className="mx-auto w-full max-w-md">
             <div className="rounded-[1.75rem] border border-forest/8 bg-ivory p-6 shadow-[0_18px_40px_rgba(36,53,43,0.08)] sm:p-8">
-              <header className="mb-6 space-y-2 text-center sm:text-right">
+              <header className="mb-6 space-y-2 text-right">
                 <h2 className="text-2xl font-extrabold text-forest">
                   ورود به حساب کاربری
                 </h2>
