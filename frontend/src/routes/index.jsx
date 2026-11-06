@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 import AuthLayout from '../layouts/AuthLayout'
 import MainLayout from '../layouts/MainLayout'
@@ -15,6 +15,19 @@ import OrdersPage from '../pages/OrdersPage'
 import PaymentResultPage from '../pages/PaymentResultPage'
 import ProfilePage from '../pages/ProfilePage'
 import RegisterPage from '../pages/RegisterPage'
+
+/**
+ * Legacy alias: keep /payment/result working and preserve query string.
+ */
+function PaymentResultLegacyRedirect() {
+  const location = useLocation()
+  return (
+    <Navigate
+      to={{ pathname: '/payment/pending', search: location.search }}
+      replace
+    />
+  )
+}
 
 /**
  * Application route table.
@@ -34,7 +47,10 @@ function AppRoutes() {
         <Route path="foods/:id" element={<FoodDetailPage />} />
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<CheckoutPage />} />
-        <Route path="payment/result" element={<PaymentResultPage />} />
+        <Route path="payment/success" element={<PaymentResultPage />} />
+        <Route path="payment/failed" element={<PaymentResultPage />} />
+        <Route path="payment/pending" element={<PaymentResultPage />} />
+        <Route path="payment/result" element={<PaymentResultLegacyRedirect />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
         <Route path="profile" element={<ProfilePage />} />
