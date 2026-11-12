@@ -70,6 +70,17 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
 ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
 
+# Minutes an unpaid order may keep a reserved coupon.
+# expire_unpaid_orders is the only reader of this value.
+COUPON_RESERVATION_TTL_MINUTES = env_int(
+    "COUPON_RESERVATION_TTL_MINUTES",
+    "30",
+)
+if COUPON_RESERVATION_TTL_MINUTES <= 0:
+    raise ImproperlyConfigured(
+        "COUPON_RESERVATION_TTL_MINUTES must be a positive integer."
+    )
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 
