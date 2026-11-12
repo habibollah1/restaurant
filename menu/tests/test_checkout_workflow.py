@@ -19,45 +19,22 @@ class CheckoutWorkflowAPITest(TestCase):
     def setUp(self):
         self.client = APIClient()
 
-    @staticmethod
-    def _registration_payload(username):
-        return {
-            "username": username,
-            "email": f"{username}@example.com",
-            "password": "StrongPass123!",
-            "first_name": "Checkout",
-            "last_name": "User",
-            "address": "Tehran, Iran",
-        }
-
     def _authenticate(self, username):
-        registration_response = self.client.post(
-            "/auth/users/",
-            self._registration_payload(username),
-            format="json",
-        )
-        self.assertEqual(
-            registration_response.status_code,
-            status.HTTP_201_CREATED,
-        )
+        """
+        Checkout needs an authenticated customer, not the registration endpoint.
 
-        token_response = self.client.post(
-            "/auth/jwt/create/",
-            {
-                "username": username,
-                "password": "StrongPass123!",
-            },
-            format="json",
+        Creating the user directly avoids the shared register throttle
+        (5/hour), which otherwise fails later tests in this class.
+        """
+        user = User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            password="StrongPass123!",
+            first_name="Checkout",
+            last_name="User",
         )
-        self.assertEqual(
-            token_response.status_code,
-            status.HTTP_200_OK,
-        )
-        self.assertIn("access", token_response.data)
-
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"JWT {token_response.data['access']}"
-        )
+        Customer.objects.create(user=user, address="Tehran, Iran")
+        self.client.force_authenticate(user=user)
 
     def test_end_to_end_checkout_without_coupon(self):
         username = "checkoutworkflowwithoutcoupon"
@@ -347,7 +324,7 @@ class CheckoutWorkflowAPITest(TestCase):
 
         with patch.object(
             CouponUsage.objects,
-            "get_or_create",
+            "create",
             side_effect=RuntimeError("simulated CouponUsage failure"),
         ):
             with self.assertRaises(RuntimeError):
