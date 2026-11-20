@@ -30,6 +30,48 @@ export function normalizeFoodComments(payload) {
   }
 }
 
+export const COMMENT_CREATED_MESSAGE =
+  'نظر شما ثبت شد و پس از تأیید نمایش داده می‌شود.'
+
+export function canShowCommentForm(isAuthenticated) {
+  return isAuthenticated === true
+}
+
+export function validateCommentBody(body) {
+  if (typeof body !== 'string' || body.trim() === '') {
+    return 'متن نظر را وارد کنید.'
+  }
+  return ''
+}
+
+export function isCommentCreateSuccess(status) {
+  return status === 201
+}
+
+export function shouldCommitCommentCreate({
+  startedSubject,
+  currentSubject,
+  startedFoodId,
+  currentFoodId,
+  aborted = false,
+}) {
+  return (
+    aborted !== true &&
+    startedSubject != null &&
+    startedSubject === currentSubject &&
+    startedFoodId === currentFoodId
+  )
+}
+
+export function nextCommentDraftAfterCreate({ draft, status, committed }) {
+  if (committed && isCommentCreateSuccess(status)) return ''
+  return draft
+}
+
+export function commentsAfterCreate(comments) {
+  return Array.isArray(comments) ? comments : []
+}
+
 export function selectFoodCommentsView({
   commentsFoodId,
   foodId,

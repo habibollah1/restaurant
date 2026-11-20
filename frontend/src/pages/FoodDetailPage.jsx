@@ -293,6 +293,7 @@ function FoodDetailPage() {
                 </section>
 
                 <FoodComments
+                  foodId={id}
                   comments={commentsView.comments}
                   status={commentsView.status}
                   errorMessage={commentsView.error}

@@ -10,3 +10,20 @@ export function listFoodComments(foodId, options = {}) {
     auth: false,
   })
 }
+
+/**
+ * Create a comment for the signed-in user.
+ * The payload is only `{ body }`. Status stays waiting on the server
+ * and is not added to the public approved list by this client.
+ */
+export function createFoodComment(foodId, body, options = {}) {
+  return api.post(
+    `/foods/${foodId}/comments/`,
+    { body },
+    {
+      ...options,
+      auth: true,
+      includeStatus: true,
+    },
+  )
+}

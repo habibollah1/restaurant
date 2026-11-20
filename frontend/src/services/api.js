@@ -151,6 +151,7 @@ async function rawFetch(path, options = {}) {
     headers = {},
     auth = true,
     skipAuthRefresh = false,
+    includeStatus = false,
     timeoutMs = API_TIMEOUT_MS,
     signal,
   } = options
@@ -239,6 +240,10 @@ async function rawFetch(path, options = {}) {
     }
 
     throw apiError
+  }
+
+  if (includeStatus) {
+    return { status: response.status, data }
   }
 
   return data
