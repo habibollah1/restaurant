@@ -6,6 +6,8 @@ export function resolveReturnPath(from) {
   if (typeof from !== 'string' || from.length === 0) return '/'
   if (!from.startsWith('/') || from.startsWith('//')) return '/'
   if (from.includes('://') || from.includes('\\')) return '/'
+  const pathOnly = from.split('?')[0]
+  if (pathOnly === '/login' || pathOnly === '/register') return '/'
   return from
 }
 

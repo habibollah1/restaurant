@@ -5,8 +5,8 @@ import SectionState from '../components/home/SectionState'
 import { useCart } from '../context/CartContext'
 import { ApiError } from '../services/api'
 import { getMyCustomer } from '../services/customers'
+import { useAuthSession } from '../context/AuthSessionContext'
 import { createOrder } from '../services/orders'
-import { getAccessToken } from '../services/tokenStorage'
 import { formatToman } from '../utils/formatMoney'
 import { mapCartItemVisual } from '../utils/menuDisplay'
 
@@ -40,6 +40,7 @@ function CheckoutPage() {
   } = useCart()
 
   const [customer, setCustomer] = useState(null)
+  const [customerSubject, setCustomerSubject] = useState(subject)
   const [customerStatus, setCustomerStatus] = useState('loading')
   const [customerError, setCustomerError] = useState('')
   const [customerReloadKey, setCustomerReloadKey] = useState(0)
@@ -51,10 +52,10 @@ function CheckoutPage() {
   /** Stays true after a successful create so a second POST cannot race state. */
   const orderCompletedRef = useRef(false)
 
-  const isLoggedIn = Boolean(getAccessToken())
+  const { isAuthenticated, subject } = useAuthSession()
 
   useEffect(() => {
-    if (!isLoggedIn) return undefined
+    if (!isAuthenticated) return undefined
 
     const controller = new AbortController()
     let alive = true
@@ -68,10 +69,12 @@ function CheckoutPage() {
         const profile = await getMyCustomer({ signal: controller.signal })
         if (!alive || controller.signal.aborted) return
         setCustomer(profile)
+        setCustomerSubject(subject)
         setCustomerStatus('ready')
       } catch (error) {
         if (!alive || controller.signal.aborted) return
         setCustomer(null)
+        setCustomerSubject(subject)
         setCustomerStatus('error')
         if (error instanceof ApiError && error.status === 404) {
           setCustomerError(
@@ -89,19 +92,23 @@ function CheckoutPage() {
       alive = false
       controller.abort()
     }
-  }, [isLoggedIn, customerReloadKey])
+  }, [isAuthenticated, subject, customerReloadKey])
 
-  if (!isLoggedIn) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={LOGIN_RETURN_STATE} />
   }
+
+  const sessionMatches = customerSubject === subject
+  const viewCustomer = sessionMatches ? customer : null
+  const viewCustomerStatus = sessionMatches ? customerStatus : 'loading'
 
   const cartReady = cartStatus === 'ready'
   const canSubmit =
     cartReady &&
     !isEmpty &&
     Boolean(cart?.id) &&
-    customerStatus === 'ready' &&
-    Boolean(customer?.address) &&
+    viewCustomerStatus === 'ready' &&
+    Boolean(viewCustomer?.address) &&
     !submitting &&
     !createdOrder
 
@@ -231,21 +238,21 @@ function CheckoutPage() {
 
               <section className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-5">
                 <h2 className="text-lg font-extrabold text-ink">آدرس تحویل</h2>
-                {customerStatus === 'loading' || customerStatus === 'error' ? (
+                {viewCustomerStatus === 'loading' || viewCustomerStatus === 'error' ? (
                   <SectionState
-                    status={customerStatus}
-                    errorMessage={customerError}
+                    status={viewCustomerStatus}
+                    errorMessage={sessionMatches ? customerError : ''}
                     onRetry={() => setCustomerReloadKey((value) => value + 1)}
                   />
                 ) : null}
-                {customerStatus === 'ready' ? (
+                {viewCustomerStatus === 'ready' ? (
                   <div className="space-y-2 text-sm">
                     <p className="leading-7 text-ink whitespace-pre-wrap">
-                      {customer.address}
+                      {viewCustomer.address}
                     </p>
-                    {customer.coordinates ? (
+                    {viewCustomer.coordinates ? (
                       <p className="text-xs text-muted">
-                        مختصات: {customer.coordinates}
+                        مختصات: {viewCustomer.coordinates}
                       </p>
                     ) : null}
                   </div>
@@ -309,7 +316,7 @@ function CheckoutPage() {
                 {submitting ? 'در حال ثبت سفارش…' : 'ثبت سفارش'}
               </button>
 
-              {!customer?.address && customerStatus === 'ready' ? (
+              {!viewCustomer?.address && viewCustomerStatus === 'ready' ? (
                 <p className="text-xs text-muted">
                   بدون آدرس معتبر امکان ثبت سفارش از این صفحه وجود ندارد.
                 </p>

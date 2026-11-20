@@ -52,18 +52,6 @@ export function formatOrderMoney(value) {
 }
 
 /**
- * True when payload looks like OrderSerializer and matches the URL id.
- */
-export function isCompatibleOrderSeed(order, orderId) {
-  if (!order || typeof order !== 'object') return false
-  if (String(order.id) !== String(orderId)) return false
-  if (!Array.isArray(order.items)) return false
-  if (typeof order.status !== 'string') return false
-  if (order.total_price == null) return false
-  return true
-}
-
-/**
  * Normalize list payload: plain array (current backend) or DRF page object.
  */
 export function normalizeOrdersListPayload(payload) {

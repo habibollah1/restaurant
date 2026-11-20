@@ -3,8 +3,8 @@ import { Link, Navigate } from 'react-router-dom'
 import MenuPagination from '../components/menu/MenuPagination'
 import SectionState from '../components/home/SectionState'
 import { ApiError } from '../services/api'
+import { useAuthSession } from '../context/AuthSessionContext'
 import { listOrders, listOrdersByUrl } from '../services/orders'
-import { getAccessToken } from '../services/tokenStorage'
 import {
   formatOrderDateTime,
   formatOrderMoney,
@@ -30,9 +30,10 @@ function formatApiError(error, fallback) {
 }
 
 function OrdersPage() {
-  const isLoggedIn = Boolean(getAccessToken())
+  const { isAuthenticated, subject } = useAuthSession()
 
   const [orders, setOrders] = useState([])
+  const [dataSubject, setDataSubject] = useState(subject)
   const [status, setStatus] = useState('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -43,7 +44,7 @@ function OrdersPage() {
   const [paginated, setPaginated] = useState(false)
 
   useEffect(() => {
-    if (!isLoggedIn) return undefined
+    if (!isAuthenticated) return undefined
 
     const controller = new AbortController()
     let alive = true
@@ -51,6 +52,7 @@ function OrdersPage() {
     ;(async () => {
       setStatus('loading')
       setErrorMessage('')
+      setOrders([])
 
       try {
         const payload = pageUrl
@@ -60,6 +62,7 @@ function OrdersPage() {
         if (!alive || controller.signal.aborted) return
 
         const normalized = normalizeOrdersListPayload(payload)
+        setDataSubject(subject)
         setOrders(normalized.results)
         setNextUrl(normalized.next)
         setPreviousUrl(normalized.previous)
@@ -69,6 +72,7 @@ function OrdersPage() {
       } catch (error) {
         if (!alive || controller.signal.aborted) return
         setOrders([])
+        setDataSubject(subject)
         setNextUrl(null)
         setPreviousUrl(null)
         setOrdersCount(0)
@@ -84,11 +88,15 @@ function OrdersPage() {
       alive = false
       controller.abort()
     }
-  }, [isLoggedIn, pageUrl, reloadKey])
+  }, [isAuthenticated, subject, pageUrl, reloadKey])
 
-  if (!isLoggedIn) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: '/orders' }} />
   }
+
+  const sessionMatches = dataSubject === subject
+  const visibleOrders = sessionMatches ? orders : []
+  const visibleStatus = sessionMatches ? status : 'loading'
 
   return (
     <div className="overflow-x-clip bg-cream">
@@ -103,10 +111,10 @@ function OrdersPage() {
           </p>
         </div>
 
-        {status === 'loading' || status === 'error' ? (
+        {visibleStatus === 'loading' || visibleStatus === 'error' ? (
           <SectionState
-            status={status}
-            errorMessage={errorMessage}
+            status={visibleStatus}
+            errorMessage={sessionMatches ? errorMessage : ''}
             onRetry={() => {
               setPageUrl(null)
               setReloadKey((value) => value + 1)
@@ -114,7 +122,7 @@ function OrdersPage() {
           />
         ) : null}
 
-        {status === 'empty' ? (
+        {visibleStatus === 'empty' ? (
           <div className="rounded-[1.5rem] border border-forest/8 bg-ivory px-5 py-10 text-center">
             <p className="text-base font-bold text-ink">هنوز سفارشی ندارید</p>
             <p className="mt-2 text-sm leading-7 text-muted">
@@ -129,10 +137,10 @@ function OrdersPage() {
           </div>
         ) : null}
 
-        {status === 'ready' ? (
+        {visibleStatus === 'ready' ? (
           <div className="space-y-4">
             <ul className="space-y-3">
-              {orders.map((order) => {
+              {visibleOrders.map((order) => {
                 const statusMeta = getOrderStatusMeta(order.status)
                 const qty = sumOrderItemQuantities(order)
 
@@ -185,7 +193,7 @@ function OrdersPage() {
                 count={ordersCount}
                 nextUrl={nextUrl}
                 previousUrl={previousUrl}
-                disabled={status === 'loading'}
+                disabled={visibleStatus === 'loading'}
                 onNext={(url) => setPageUrl(url)}
                 onPrevious={(url) => setPageUrl(url)}
               />

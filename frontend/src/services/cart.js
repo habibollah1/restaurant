@@ -1,4 +1,4 @@
-import api, { getAccessToken } from './api'
+import api, { isAuthenticated } from './api'
 
 const GUEST_CART_ID_KEY = 'parsian.guest_cart_id'
 const GUEST_CART_TOKEN_KEY = 'parsian.guest_cart_token'
@@ -43,7 +43,7 @@ function guestCartHeaders(token = getGuestCartToken()) {
 }
 
 function isLoggedIn() {
-  return Boolean(getAccessToken())
+  return isAuthenticated()
 }
 
 /**

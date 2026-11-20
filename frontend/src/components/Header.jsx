@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+import { useAuthSession } from '../context/AuthSessionContext'
 import { useCart } from '../context/CartContext'
 import BrandLogo from './BrandLogo'
 import { restaurantName, restaurantSlogan } from '../data/homeSampleData'
-import {
-  getAccessToken,
-  getCurrentUser,
-  logout,
-} from '../services/auth'
-import { AUTH_CHANGE_EVENT } from '../services/tokenStorage'
+import { getCurrentUser, logout } from '../services/auth'
 
 const navItems = [
   { to: '/', label: 'صفحه اصلی', end: true, type: 'nav' },
@@ -31,34 +27,21 @@ const plainLinkClass =
 
 function Header() {
   const { itemCount } = useCart()
+  const { isAuthenticated, subject } = useAuthSession()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [authed, setAuthed] = useState(() => Boolean(getAccessToken()))
-  const [accountLabel, setAccountLabel] = useState('')
+  const [profile, setProfile] = useState({ subject: null, label: '' })
   const [loggingOut, setLoggingOut] = useState(false)
   const loggingOutRef = useRef(false)
   const badgeLabel = itemCount > 0 ? itemCount.toLocaleString('fa-IR') : null
+  const accountLabel =
+    isAuthenticated && profile.subject === subject ? profile.label : ''
 
   useEffect(() => {
-    const syncAuth = () => {
-      const nextAuthed = Boolean(getAccessToken())
-      setAuthed(nextAuthed)
-      if (!nextAuthed) {
-        setAccountLabel('')
-      }
-    }
-    window.addEventListener(AUTH_CHANGE_EVENT, syncAuth)
-    window.addEventListener('storage', syncAuth)
-    return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, syncAuth)
-      window.removeEventListener('storage', syncAuth)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!authed) return undefined
+    if (!isAuthenticated) return undefined
 
     const controller = new AbortController()
     let alive = true
+    const requestedSubject = subject
 
     ;(async () => {
       try {
@@ -68,10 +51,10 @@ function Header() {
           (typeof user?.username === 'string' && user.username.trim()) ||
           (typeof user?.first_name === 'string' && user.first_name.trim()) ||
           'حساب من'
-        setAccountLabel(label)
+        setProfile({ subject: requestedSubject, label })
       } catch {
         if (!alive || controller.signal.aborted) return
-        setAccountLabel('حساب من')
+        setProfile({ subject: requestedSubject, label: 'حساب من' })
       }
     })()
 
@@ -79,7 +62,7 @@ function Header() {
       alive = false
       controller.abort()
     }
-  }, [authed])
+  }, [isAuthenticated, subject])
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -171,7 +154,7 @@ function Header() {
             ) : null}
           </Link>
 
-          {authed ? (
+          {isAuthenticated ? (
             <div className="hidden items-center gap-2 md:flex">
               <span
                 className="max-w-[9rem] truncate rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest"
@@ -256,7 +239,7 @@ function Header() {
               )
             })}
 
-            {authed ? (
+            {isAuthenticated ? (
               <>
                 <p className="mt-2 px-3.5 text-xs text-muted">
                   وارد شده به‌عنوان{' '}

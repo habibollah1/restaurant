@@ -19,10 +19,8 @@ import {
   removeCartItem,
   updateCartItem,
 } from '../services/cart'
-import {
-  AUTH_CHANGE_EVENT,
-  getAccessToken,
-} from '../services/tokenStorage'
+import { useAuthSession } from './AuthSessionContext'
+import { getAuthSubject, isAuthenticated as hasAccessToken } from '../services/tokenStorage'
 
 const CartContext = createContext(null)
 
@@ -47,7 +45,11 @@ function sumItemQuantities(cart) {
 }
 
 function isAuthenticatedMode() {
-  return Boolean(getAccessToken())
+  return hasAccessToken()
+}
+
+function currentAuthSubject() {
+  return getAuthSubject()
 }
 
 async function fetchActiveCart(signal) {
@@ -82,6 +84,7 @@ function createStaleCartError() {
 }
 
 export function CartProvider({ children }) {
+  const { isAuthenticated, subject } = useAuthSession()
   const [cart, setCart] = useState(null)
   const [status, setStatus] = useState('loading')
   const [errorMessage, setErrorMessage] = useState('')
@@ -91,7 +94,8 @@ export function CartProvider({ children }) {
   const [couponPending, setCouponPending] = useState(false)
 
   const loadGeneration = useRef(0)
-  const authIdentityRef = useRef(isAuthenticatedMode())
+  const authIdentityRef = useRef(currentAuthSubject())
+  const [cartSubject, setCartSubject] = useState(subject)
   /** Ownership of the cart currently in state: 'auth' | 'guest' | null */
   const cartOwnershipRef = useRef(null)
   const loadControllerRef = useRef(null)
@@ -117,13 +121,14 @@ export function CartProvider({ children }) {
     return (
       mountedRef.current &&
       generation === loadGeneration.current &&
-      authIdentityRef.current === isAuthenticatedMode()
+      authIdentityRef.current === currentAuthSubject()
     )
   }, [])
 
   const commitCart = useCallback((generation, nextCart) => {
     if (!isMutationCurrent(generation)) return false
     setCart(nextCart)
+    setCartSubject(currentAuthSubject())
     setStatus('ready')
     setErrorMessage('')
     cartOwnershipRef.current = currentOwnership()
@@ -156,7 +161,7 @@ export function CartProvider({ children }) {
 
   const loadCart = useCallback(async (signal) => {
     const generation = ++loadGeneration.current
-    authIdentityRef.current = isAuthenticatedMode()
+    authIdentityRef.current = currentAuthSubject()
 
     if (mountedRef.current) {
       setStatus('loading')
@@ -170,6 +175,7 @@ export function CartProvider({ children }) {
         return
       }
       setCart(nextCart)
+      setCartSubject(currentAuthSubject())
       setStatus('ready')
       cartOwnershipRef.current = currentOwnership()
     } catch (error) {
@@ -179,6 +185,7 @@ export function CartProvider({ children }) {
       if (isAbortError(error) && signal?.aborted) return
 
       setCart(null)
+      setCartSubject(currentAuthSubject())
       cartOwnershipRef.current = null
       setStatus('error')
       setErrorMessage(resolveErrorMessage(error, 'دریافت سبد خرید ناموفق بود.'))
@@ -197,25 +204,7 @@ export function CartProvider({ children }) {
     return () => {
       loadControllerRef.current?.abort()
     }
-  }, [beginLoad])
-
-  useEffect(() => {
-    const reloadIfIdentityChanged = () => {
-      const nextIdentity = isAuthenticatedMode()
-      if (nextIdentity === authIdentityRef.current) {
-        return
-      }
-      authIdentityRef.current = nextIdentity
-      beginLoad()
-    }
-
-    window.addEventListener(AUTH_CHANGE_EVENT, reloadIfIdentityChanged)
-    window.addEventListener('storage', reloadIfIdentityChanged)
-    return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, reloadIfIdentityChanged)
-      window.removeEventListener('storage', reloadIfIdentityChanged)
-    }
-  }, [beginLoad])
+  }, [beginLoad, subject])
 
   const refreshCart = useCallback(async () => {
     await beginLoad()
@@ -409,21 +398,23 @@ export function CartProvider({ children }) {
   const clearActionError = useCallback(() => setActionError(''), [])
 
   const value = useMemo(() => {
-    const authenticated = isAuthenticatedMode()
-    const items = cart?.items ?? []
-    const itemCount = sumItemQuantities(cart)
-    const isEmpty = status === 'ready' && items.length === 0
+    const sessionMatches = cartSubject === subject
+    const visibleCart = sessionMatches ? cart : null
+    const visibleStatus = sessionMatches ? status : 'loading'
+    const items = visibleCart?.items ?? []
+    const itemCount = visibleStatus === 'ready' ? sumItemQuantities(visibleCart) : 0
+    const isEmpty = visibleStatus === 'ready' && items.length === 0
 
     return {
-      cart,
+      cart: visibleCart,
       items,
-      status,
-      errorMessage,
-      actionError,
+      status: visibleStatus,
+      errorMessage: sessionMatches ? errorMessage : '',
+      actionError: sessionMatches ? actionError : '',
       clearActionError,
       itemCount,
       isEmpty,
-      isAuthenticated: authenticated,
+      isAuthenticated,
       pendingItemIds,
       pendingFoodIds,
       couponPending,
@@ -437,6 +428,8 @@ export function CartProvider({ children }) {
     }
   }, [
     cart,
+    cartSubject,
+    subject,
     status,
     errorMessage,
     actionError,
@@ -444,6 +437,7 @@ export function CartProvider({ children }) {
     pendingItemIds,
     pendingFoodIds,
     couponPending,
+    isAuthenticated,
     refreshCart,
     addItem,
     updateItemQuantity,

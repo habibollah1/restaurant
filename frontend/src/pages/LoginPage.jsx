@@ -4,7 +4,8 @@ import BrandLogo from '../components/BrandLogo'
 import heroFeast from '../assets/illustrations/hero-feast.svg'
 import { benefits, restaurantName, restaurantSlogan } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
-import { getAccessToken, login } from '../services/auth'
+import { useAuthSession } from '../context/AuthSessionContext'
+import { login } from '../services/auth'
 import { carryAuthState, resolveReturnPath } from '../utils/authNavigation'
 
 function resolveLoginError(error) {
@@ -82,6 +83,7 @@ function BenefitIcon({ type }) {
 function LoginPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { isAuthenticated } = useAuthSession()
   const returnTo = resolveReturnPath(location.state?.from)
   const submittingRef = useRef(false)
 
@@ -93,7 +95,7 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const signupSuccess = Boolean(location.state?.signupSuccess)
 
-  if (getAccessToken()) {
+  if (isAuthenticated) {
     return <Navigate to={returnTo} replace />
   }
 

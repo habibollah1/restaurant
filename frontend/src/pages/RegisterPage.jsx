@@ -4,7 +4,8 @@ import BrandLogo from '../components/BrandLogo'
 import heroFeast from '../assets/illustrations/hero-feast.svg'
 import { restaurantName } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
-import { getAccessToken, register } from '../services/auth'
+import { useAuthSession } from '../context/AuthSessionContext'
+import { register } from '../services/auth'
 import { carryAuthState, resolveReturnPath } from '../utils/authNavigation'
 
 const ADDRESS_MAX = 100
@@ -136,6 +137,7 @@ function BrandHighlightIcon({ type }) {
 function RegisterPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { isAuthenticated } = useAuthSession()
   const returnTo = resolveReturnPath(location.state?.from)
   const submittingRef = useRef(false)
 
@@ -152,7 +154,7 @@ function RegisterPage() {
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  if (getAccessToken()) {
+  if (isAuthenticated) {
     return <Navigate to={returnTo} replace />
   }
 

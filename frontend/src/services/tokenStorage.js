@@ -8,6 +8,10 @@ function emitAuthChange() {
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
 }
 
+export function isAuthStorageKey(key) {
+  return key === ACCESS_KEY || key === REFRESH_KEY
+}
+
 /**
  * Token persistence for JWT auth.
  * Backend uses Authorization headers (CORS_ALLOW_CREDENTIALS=False),
@@ -19,6 +23,43 @@ export function getAccessToken() {
 
 export function getRefreshToken() {
   return window.localStorage.getItem(REFRESH_KEY)
+}
+
+function decodeJwtPayload(token) {
+  const parts = String(token).split('.')
+  if (parts.length < 2) return null
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    return JSON.parse(window.atob(padded))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Stable account identity for UI (login / logout / user switch).
+ * Silent access-token refresh keeps the same subject, so carts do not reload.
+ * Presence of a refresh token alone is not an identity.
+ */
+export function getAuthSubject(access = getAccessToken()) {
+  if (!access) return null
+
+  const payload = decodeJwtPayload(access)
+  const subject = payload?.user_id ?? payload?.userId ?? payload?.sub
+  if (subject == null || String(subject).trim() === '') {
+    return 'authenticated'
+  }
+  return String(subject)
+}
+
+export function getAuthSnapshot() {
+  const access = getAccessToken()
+  return {
+    isAuthenticated: Boolean(access),
+    subject: getAuthSubject(access),
+  }
 }
 
 /**
@@ -48,6 +89,7 @@ export function clearTokens() {
   emitAuthChange()
 }
 
+/** UI / guards: access token present. Refresh-only is not treated as signed in. */
 export function isAuthenticated() {
-  return Boolean(getAccessToken() || getRefreshToken())
+  return Boolean(getAccessToken())
 }

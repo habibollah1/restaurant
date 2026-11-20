@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
 import { ApiError } from '../services/api'
+import { useAuthSession } from '../context/AuthSessionContext'
 import { getPaymentStatus } from '../services/payments'
-import { getAccessToken } from '../services/tokenStorage'
 import { formatToman } from '../utils/formatMoney'
 import {
   getOrderStatusMeta,
@@ -91,13 +91,14 @@ function toneClasses(tone) {
 function PaymentResultPage() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const isLoggedIn = Boolean(getAccessToken())
+  const { isAuthenticated, subject } = useAuthSession()
 
   const orderId = parseOrderId(searchParams.get('order_id'))
   const resultHint = searchParams.get('result')
   const returnFrom = `${location.pathname}${location.search}`
 
   const [snapshot, setSnapshot] = useState(null)
+  const [snapshotSubject, setSnapshotSubject] = useState(subject)
   const [status, setStatus] = useState(orderId ? 'loading' : 'missing_order')
   const [errorMessage, setErrorMessage] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -105,7 +106,9 @@ function PaymentResultPage() {
   const retryingRef = useRef(false)
 
   useEffect(() => {
-    if (!isLoggedIn || orderId == null) return undefined
+    if (!isAuthenticated) return undefined
+
+    if (orderId == null) return undefined
 
     const controller = new AbortController()
     let alive = true
@@ -125,11 +128,13 @@ function PaymentResultPage() {
         if (Number(payload?.order_id) !== requestedOrderId) return
 
         setSnapshot(payload)
+        setSnapshotSubject(subject)
         setStatus('ready')
       } catch (error) {
         if (!alive || controller.signal.aborted) return
 
         setSnapshot(null)
+        setSnapshotSubject(subject)
         if (error instanceof ApiError && error.status === 401) {
           setStatus('error')
           setErrorMessage('نشست کاربری منقضی شده است. لطفاً دوباره وارد شوید.')
@@ -156,11 +161,15 @@ function PaymentResultPage() {
       alive = false
       controller.abort()
     }
-  }, [isLoggedIn, orderId, reloadKey])
+  }, [isAuthenticated, subject, orderId, reloadKey])
 
-  if (!isLoggedIn) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: returnFrom }} />
   }
+
+  const sessionMatches = snapshotSubject === subject
+  const viewSnapshot = sessionMatches ? snapshot : null
+  const viewStatus = sessionMatches ? status : orderId ? 'loading' : 'missing_order'
 
   const handleRetry = () => {
     if (orderId == null || retryingRef.current) return
@@ -169,11 +178,11 @@ function PaymentResultPage() {
     setReloadKey((value) => value + 1)
   }
 
-  const paymentStatus = snapshot?.payment_status
+  const paymentStatus = viewSnapshot?.payment_status
   const copy = paymentStatusCopy(paymentStatus)
-  const orderStatusMeta = getOrderStatusMeta(snapshot?.order_status)
+  const orderStatusMeta = getOrderStatusMeta(viewSnapshot?.order_status)
   const canRetry =
-    status === 'error' ||
+    viewStatus === 'error' ||
     paymentStatus === 'pending' ||
     paymentStatus === 'failed' ||
     paymentStatus === 'canceled' ||
@@ -228,9 +237,9 @@ function PaymentResultPage() {
           </div>
         ) : null}
 
-        {orderId != null && (status === 'loading' || status === 'error') ? (
+        {orderId != null && (viewStatus === 'loading' || viewStatus === 'error') ? (
           <div className="space-y-3">
-            {status === 'loading' ? (
+            {viewStatus === 'loading' ? (
               <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-6 text-sm text-muted">
                 {retrying ? 'در حال بررسی مجدد…' : loadingHint}
               </p>
@@ -244,7 +253,7 @@ function PaymentResultPage() {
           </div>
         ) : null}
 
-        {orderId != null && status === 'ready' && snapshot ? (
+        {orderId != null && viewStatus === 'ready' && viewSnapshot ? (
           <div className="space-y-5">
             <div
               className={`rounded-[1.5rem] border px-5 py-6 ${toneClasses(copy.tone)}`}
@@ -257,7 +266,7 @@ function PaymentResultPage() {
             <dl className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-muted">شناسه سفارش</dt>
-                <dd className="font-bold text-ink">#{snapshot.order_id}</dd>
+                <dd className="font-bold text-ink">#{viewSnapshot.order_id}</dd>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-muted">وضعیت سفارش</dt>
@@ -272,20 +281,20 @@ function PaymentResultPage() {
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-muted">وضعیت پرداخت</dt>
                 <dd className="font-semibold text-ink">
-                  {String(snapshot.payment_status ?? '—')}
+                  {String(viewSnapshot.payment_status ?? '—')}
                 </dd>
               </div>
-              {snapshot.payment_id != null ? (
+              {viewSnapshot.payment_id != null ? (
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">شناسه پرداخت</dt>
-                  <dd className="font-semibold text-ink">#{snapshot.payment_id}</dd>
+                  <dd className="font-semibold text-ink">#{viewSnapshot.payment_id}</dd>
                 </div>
               ) : null}
-              {snapshot.amount != null && snapshot.amount !== '' ? (
+              {viewSnapshot.amount != null && viewSnapshot.amount !== '' ? (
                 <div className="flex items-center justify-between gap-3 border-t border-forest/8 pt-3">
                   <dt className="font-bold text-ink">مبلغ</dt>
                   <dd className="text-base font-extrabold text-forest">
-                    {formatToman(snapshot.amount)}
+                    {formatToman(viewSnapshot.amount)}
                     <span className="mr-1 text-xs font-medium text-muted">
                       تومان
                     </span>
@@ -299,14 +308,14 @@ function PaymentResultPage() {
                 <button
                   type="button"
                   className="inline-flex min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-5 text-sm font-semibold text-forest transition-colors hover:bg-sage/60 disabled:opacity-50"
-                  disabled={retrying || status === 'loading'}
+                  disabled={retrying || viewStatus === 'loading'}
                   onClick={handleRetry}
                 >
                   {retrying ? 'در حال بررسی…' : 'بررسی مجدد'}
                 </button>
               ) : null}
               <Link
-                to={`/orders/${snapshot.order_id}`}
+                to={`/orders/${viewSnapshot.order_id}`}
                 className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
               >
                 مشاهده جزئیات سفارش

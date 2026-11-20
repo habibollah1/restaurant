@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
 import { ApiError } from '../services/api'
 import { cancelOrder, getOrder } from '../services/orders'
+import { useAuthSession } from '../context/AuthSessionContext'
 import { startPayment } from '../services/payments'
-import { getAccessToken } from '../services/tokenStorage'
+import { shouldCommitSessionResult, selectOrderDetailView } from '../utils/orderDetailSession'
 import {
   ORDER_STATUS_CANCELED,
   ORDER_STATUS_PAID,
@@ -12,7 +13,6 @@ import {
   formatOrderDateTime,
   formatOrderMoney,
   getOrderStatusMeta,
-  isCompatibleOrderSeed,
 } from '../utils/orderDisplay'
 
 function formatApiError(error, fallback) {
@@ -72,15 +72,17 @@ function resolvePaymentStartError(error) {
 
 function OrderDetailPage() {
   const { id } = useParams()
-  const location = useLocation()
-  const isLoggedIn = Boolean(getAccessToken())
+  const { isAuthenticated, subject } = useAuthSession()
+  const subjectRef = useRef(subject)
+  const actionAbortRef = useRef(null)
 
-  const seed = isCompatibleOrderSeed(location.state?.order, id)
-    ? location.state.order
-    : null
+  useEffect(() => {
+    subjectRef.current = subject
+  }, [subject])
 
-  const [order, setOrder] = useState(seed)
-  const [status, setStatus] = useState(seed ? 'ready' : 'loading')
+  const [order, setOrder] = useState(null)
+  const [orderSubject, setOrderSubject] = useState(subject)
+  const [status, setStatus] = useState('loading')
   /** True only after a successful GET /orders/{id}/ for the current route id. */
   const [orderVerified, setOrderVerified] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -97,23 +99,19 @@ function OrderDetailPage() {
   const payingRef = useRef(false)
 
   useEffect(() => {
-    if (!isLoggedIn || !id) return undefined
+    if (!isAuthenticated || !id) return undefined
 
     const controller = new AbortController()
     let alive = true
     const requestedId = String(id)
+    const startedSubject = subject
 
     ;(async () => {
-      const hasSeed = isCompatibleOrderSeed(seed, id)
-      // Never trust previous verification across loads / id changes.
+      // History seed is not ownership. Show nothing until this GET succeeds.
       setOrderVerified(false)
-      if (!hasSeed) {
-        setStatus('loading')
-        setOrder(null)
-      } else {
-        setOrder(seed)
-        setStatus('ready')
-      }
+      setOrder(null)
+      setOrderSubject(startedSubject)
+      setStatus('loading')
       setErrorMessage('')
       setCancelError('')
       setCancelSuccess('')
@@ -122,34 +120,41 @@ function OrderDetailPage() {
 
       try {
         const payload = await getOrder(id, { signal: controller.signal })
-        if (!alive || controller.signal.aborted) return
+        if (
+          !shouldCommitSessionResult(
+            startedSubject,
+            subjectRef.current,
+            !alive || controller.signal.aborted,
+          )
+        ) {
+          return
+        }
         if (String(payload?.id) !== requestedId) return
 
         setOrder(payload)
+        setOrderSubject(startedSubject)
         setOrderVerified(true)
         setStatus('ready')
         setRefreshWarning('')
       } catch (error) {
-        if (!alive || controller.signal.aborted) return
-
-        setOrderVerified(false)
-        if (hasSeed) {
-          setStatus('error')
-          setErrorMessage(
-            formatApiError(error, 'به‌روزرسانی جزئیات سفارش ناموفق بود.'),
+        if (
+          !shouldCommitSessionResult(
+            startedSubject,
+            subjectRef.current,
+            !alive || controller.signal.aborted,
           )
+        ) {
           return
         }
 
         setOrder(null)
-        if (error instanceof ApiError && error.status === 404) {
-          setStatus('error')
-          setErrorMessage('سفارش موردنظر پیدا نشد.')
-          return
-        }
+        setOrderSubject(startedSubject)
+        setOrderVerified(false)
         setStatus('error')
         setErrorMessage(
-          formatApiError(error, 'دریافت جزئیات سفارش ناموفق بود.'),
+          error instanceof ApiError && error.status === 404
+            ? 'سفارش موردنظر پیدا نشد.'
+            : formatApiError(error, 'دریافت جزئیات سفارش ناموفق بود.'),
         )
       }
     })()
@@ -157,10 +162,11 @@ function OrderDetailPage() {
     return () => {
       alive = false
       controller.abort()
+      actionAbortRef.current?.abort()
     }
-  }, [id, isLoggedIn, reloadKey, seed])
+  }, [id, isAuthenticated, subject, reloadKey])
 
-  if (!isLoggedIn) {
+  if (!isAuthenticated) {
     return (
       <Navigate
         to="/login"
@@ -170,9 +176,17 @@ function OrderDetailPage() {
     )
   }
 
-  const statusMeta = getOrderStatusMeta(order?.status)
+  const { viewOrder, viewStatus, viewVerified } = selectOrderDetailView({
+      order,
+      orderSubject,
+      subject,
+      status,
+      orderVerified,
+    })
+
+  const statusMeta = getOrderStatusMeta(viewOrder?.status)
   const actionsUnlocked =
-    orderVerified && status === 'ready' && order != null
+    viewVerified && viewStatus === 'ready' && viewOrder != null
   const canCancel =
     actionsUnlocked &&
     order.status === ORDER_STATUS_UNPAID &&
@@ -196,25 +210,41 @@ function OrderDetailPage() {
     }
 
     const orderId = order.id
+    const startedSubject = subjectRef.current
+    actionAbortRef.current?.abort()
+    const controller = new AbortController()
+    actionAbortRef.current = controller
     payingRef.current = true
     setPaying(true)
     setPayError('')
     setCancelError('')
+    let leavingForGateway = false
+
+    const stillCurrent = () =>
+      shouldCommitSessionResult(
+        startedSubject,
+        subjectRef.current,
+        controller.signal.aborted,
+      )
 
     try {
-      const result = await startPayment({ order_id: orderId })
+      const result = await startPayment(
+        { order_id: orderId },
+        { signal: controller.signal },
+      )
+      if (!stillCurrent()) return
       const paymentUrl = result?.payment_url
 
       if (!paymentUrl || typeof paymentUrl !== 'string') {
-        payingRef.current = false
-        setPaying(false)
         setPayError('آدرس درگاه پرداخت دریافت نشد. لطفاً دوباره تلاش کنید.')
         return
       }
 
       // Keep lock until the browser leaves this page for the gateway.
+      leavingForGateway = true
       window.location.assign(paymentUrl)
     } catch (error) {
+      if (!stillCurrent()) return
       const resolved = resolvePaymentStartError(error)
       setPayError(resolved.text)
 
@@ -223,10 +253,13 @@ function OrderDetailPage() {
         resolved.kind === 'not_payable'
       ) {
         try {
-          const refreshed = await getOrder(orderId)
+          const refreshed = await getOrder(orderId, { signal: controller.signal })
+          if (!stillCurrent()) return
           setOrder(refreshed)
+          setOrderSubject(startedSubject)
           setStatus('ready')
         } catch {
+          if (!stillCurrent()) return
           if (resolved.kind === 'already_paid') {
             setOrder((previous) =>
               previous
@@ -242,9 +275,11 @@ function OrderDetailPage() {
           }
         }
       }
-
-      payingRef.current = false
-      setPaying(false)
+    } finally {
+      if (!leavingForGateway && actionAbortRef.current === controller) {
+        payingRef.current = false
+        setPaying(false)
+      }
     }
   }
 
@@ -265,16 +300,28 @@ function OrderDetailPage() {
     if (!confirmed) return
 
     const orderId = order.id
+    const startedSubject = subjectRef.current
+    actionAbortRef.current?.abort()
+    const controller = new AbortController()
+    actionAbortRef.current = controller
     cancelingRef.current = true
     setCanceling(true)
     setCancelError('')
     setCancelSuccess('')
     setRefreshWarning('')
 
+    const stillCurrent = () =>
+      shouldCommitSessionResult(
+        startedSubject,
+        subjectRef.current,
+        controller.signal.aborted,
+      )
+
     try {
       try {
-        await cancelOrder(orderId)
+        await cancelOrder(orderId, { signal: controller.signal })
       } catch (error) {
+        if (!stillCurrent()) return
         if (error instanceof ApiError && error.status === 409) {
           setCancelError(
             formatApiError(
@@ -283,8 +330,10 @@ function OrderDetailPage() {
             ),
           )
           try {
-            const refreshed = await getOrder(orderId)
+            const refreshed = await getOrder(orderId, { signal: controller.signal })
+            if (!stillCurrent()) return
             setOrder(refreshed)
+            setOrderSubject(startedSubject)
             setStatus('ready')
           } catch {
             // Keep previous snapshot if refresh after 409 fails.
@@ -297,6 +346,8 @@ function OrderDetailPage() {
         return
       }
 
+      if (!stillCurrent()) return
+
       // Cancel succeeded independently of the following refresh.
       setCancelSuccess('سفارش با موفقیت لغو شد.')
       setOrder((previous) =>
@@ -304,20 +355,26 @@ function OrderDetailPage() {
           ? { ...previous, status: ORDER_STATUS_CANCELED }
           : previous,
       )
+      setOrderSubject(startedSubject)
       setStatus('ready')
 
       try {
-        const refreshed = await getOrder(orderId)
+        const refreshed = await getOrder(orderId, { signal: controller.signal })
+        if (!stillCurrent()) return
         setOrder(refreshed)
+        setOrderSubject(startedSubject)
         setRefreshWarning('')
       } catch {
+        if (!stillCurrent()) return
         setRefreshWarning(
           'لغو انجام شد، اما دریافت جزئیات به‌روز ناموفق بود. برای همگام‌سازی دوباره تلاش کنید.',
         )
       }
     } finally {
-      cancelingRef.current = false
-      setCanceling(false)
+      if (actionAbortRef.current === controller) {
+        cancelingRef.current = false
+        setCanceling(false)
+      }
     }
   }
 
@@ -331,17 +388,17 @@ function OrderDetailPage() {
           بازگشت به فهرست سفارش‌ها
         </Link>
 
-        {status === 'loading' || (status === 'error' && !order) ? (
+        {viewStatus === 'loading' || (viewStatus === 'error' && !viewOrder) ? (
           <SectionState
-            status={status === 'error' ? 'error' : 'loading'}
+            status={viewStatus === 'error' ? 'error' : 'loading'}
             errorMessage={errorMessage}
             onRetry={() => setReloadKey((value) => value + 1)}
           />
         ) : null}
 
-        {order ? (
+        {viewOrder ? (
           <div className="space-y-6">
-            {status === 'error' && errorMessage ? (
+            {viewStatus === 'error' && errorMessage ? (
               <div
                 role="alert"
                 className="rounded-2xl border border-accent/30 bg-ivory px-4 py-3 text-sm text-forest"
@@ -360,7 +417,7 @@ function OrderDetailPage() {
               </div>
             ) : null}
 
-            {!orderVerified && status === 'ready' && !errorMessage ? (
+            {!viewVerified && viewStatus === 'ready' && !errorMessage ? (
               <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-3 text-sm text-muted">
                 در حال همگام‌سازی جزئیات سفارش با سرور…
               </p>
@@ -369,7 +426,7 @@ function OrderDetailPage() {
             <header className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-extrabold text-ink">
-                  سفارش #{order.id}
+                  سفارش #{viewOrder.id}
                 </h1>
                 <span
                   className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${statusMeta.className}`}
