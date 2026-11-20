@@ -2,19 +2,179 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSession } from '../../context/AuthSessionContext'
 import { ApiError } from '../../services/api'
-import { createFoodComment } from '../../services/comments'
+import {
+  createFoodComment,
+  deleteFoodComment,
+  updateFoodComment,
+} from '../../services/comments'
 import {
   COMMENT_CREATED_MESSAGE,
+  canManageComment,
   canShowCommentForm,
   isCommentCreateSuccess,
+  isCommentDeleteSuccess,
+  isCommentUpdateSuccess,
   nextCommentDraftAfterCreate,
+  nextEditDraft,
+  removeCommentById,
+  replaceCommentBody,
   shouldCommitCommentCreate,
+  shouldDeleteComment,
   validateCommentBody,
 } from '../../utils/foodComments'
 import { formatOrderDateTime } from '../../utils/orderDisplay'
 import SectionState from '../home/SectionState'
 
-function CommentThread({ comment, depth = 0 }) {
+function CommentThread({
+  comment,
+  depth = 0,
+  foodId,
+  isAuthenticated,
+  subject,
+  subjectRef,
+  foodIdRef,
+  actionAbortRef,
+  onCommentsChange,
+}) {
+  const canManage = canManageComment({ isAuthenticated, subject, comment })
+  const savingRef = useRef(false)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(comment.body)
+  const [fieldError, setFieldError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const editorOpen = canManage && editing
+
+  const beginAction = () => {
+    const controller = new AbortController()
+    actionAbortRef.current?.abort()
+    actionAbortRef.current = controller
+    return controller
+  }
+
+  const handleSave = async (event) => {
+    event.preventDefault()
+    if (savingRef.current || !canManage) return
+
+    const validationError = validateCommentBody(draft)
+    setActionError('')
+    if (validationError) {
+      setFieldError(validationError)
+      return
+    }
+
+    const startedSubject = subjectRef.current
+    const controller = beginAction()
+    savingRef.current = true
+    setSaving(true)
+    setFieldError('')
+
+    try {
+      const result = await updateFoodComment(foodId, comment.id, draft.trim(), {
+        signal: controller.signal,
+      })
+      if (
+        !shouldCommitCommentCreate({
+          startedSubject,
+          currentSubject: subjectRef.current,
+          startedFoodId: foodId,
+          currentFoodId: foodIdRef.current,
+          aborted: controller.signal.aborted,
+        })
+      ) {
+        return
+      }
+      if (!isCommentUpdateSuccess(result?.status)) {
+        setActionError('ویرایش نظر ناموفق بود.')
+        return
+      }
+      const nextBody =
+        typeof result.data?.body === 'string' ? result.data.body : draft.trim()
+      onCommentsChange?.((current) => replaceCommentBody(current, comment.id, nextBody))
+      setDraft(nextEditDraft({ draft, status: result.status, committed: true }))
+      setEditing(false)
+    } catch (error) {
+      if (controller.signal.aborted || subjectRef.current !== startedSubject) return
+      if (foodIdRef.current !== foodId) return
+      const bodyError = detailText(
+        error instanceof ApiError ? error.details : null,
+        'body',
+      )
+      if (bodyError) setFieldError(bodyError)
+      else {
+        setActionError(
+          error instanceof ApiError && error.message
+            ? error.message
+            : 'ویرایش نظر ناموفق بود.',
+        )
+      }
+    } finally {
+      savingRef.current = false
+      if (!controller.signal.aborted && subjectRef.current === startedSubject) {
+        setSaving(false)
+      }
+    }
+  }
+
+  const handleDelete = async () => {
+    if (savingRef.current || !canManage) return
+    const confirmed = shouldDeleteComment(
+      window.confirm('این نظر حذف شود؟'),
+    )
+    if (!confirmed) return
+
+    const startedSubject = subjectRef.current
+    const controller = beginAction()
+    savingRef.current = true
+    setSaving(true)
+    setActionError('')
+
+    try {
+      const result = await deleteFoodComment(foodId, comment.id, {
+        signal: controller.signal,
+      })
+      if (
+        !shouldCommitCommentCreate({
+          startedSubject,
+          currentSubject: subjectRef.current,
+          startedFoodId: foodId,
+          currentFoodId: foodIdRef.current,
+          aborted: controller.signal.aborted,
+        })
+      ) {
+        return
+      }
+      if (!isCommentDeleteSuccess(result?.status)) {
+        setActionError('حذف نظر ناموفق بود.')
+        return
+      }
+      onCommentsChange?.((current) => removeCommentById(current, comment.id))
+    } catch (error) {
+      if (controller.signal.aborted || subjectRef.current !== startedSubject) return
+      if (foodIdRef.current !== foodId) return
+      setActionError(
+        error instanceof ApiError && error.message
+          ? error.message
+          : 'حذف نظر ناموفق بود.',
+      )
+    } finally {
+      savingRef.current = false
+      if (!controller.signal.aborted && subjectRef.current === startedSubject) {
+        setSaving(false)
+      }
+    }
+  }
+
+  const threadProps = {
+    foodId,
+    isAuthenticated,
+    subject,
+    subjectRef,
+    foodIdRef,
+    actionAbortRef,
+    onCommentsChange,
+  }
+
   return (
     <article
       className={
@@ -34,16 +194,90 @@ function CommentThread({ comment, depth = 0 }) {
           {formatOrderDateTime(comment.datetimeCreated)}
         </time>
       </header>
-      <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-forest">
-        {comment.body}
-      </p>
+      {editorOpen ? (
+        <form className="mt-2 space-y-2" onSubmit={handleSave} noValidate>
+          <textarea
+            value={draft}
+            rows={3}
+            disabled={saving}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setFieldError('')
+            }}
+            className="w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 py-2.5 text-sm text-ink outline-none focus:border-forest/30 focus:bg-ivory disabled:opacity-60"
+            aria-label="ویرایش نظر"
+          />
+          {fieldError ? (
+            <p className="text-xs text-red-700" role="alert">
+              {fieldError}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-10 items-center justify-center rounded-full bg-forest px-4 text-xs font-semibold text-ivory disabled:opacity-60"
+            >
+              {saving ? 'در حال ذخیره…' : 'ذخیره'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setEditing(false)
+                setDraft(comment.body)
+                setFieldError('')
+                setActionError('')
+              }}
+              className="inline-flex min-h-10 items-center justify-center rounded-full border border-forest/12 px-4 text-xs font-semibold text-forest disabled:opacity-60"
+            >
+              انصراف
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-forest">
+          {comment.body}
+        </p>
+      )}
+      {canManage && actionError ? (
+        <p className="mt-2 text-xs text-red-700" role="alert">
+          {actionError}
+        </p>
+      ) : null}
+      {canManage && !editorOpen ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setDraft(comment.body)
+              setFieldError('')
+              setActionError('')
+              setEditing(true)
+            }}
+            className="inline-flex min-h-10 items-center justify-center rounded-full border border-forest/12 bg-ivory px-4 text-xs font-semibold text-forest disabled:opacity-60"
+          >
+            ویرایش
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleDelete}
+            className="inline-flex min-h-10 items-center justify-center rounded-full border border-accent/35 px-4 text-xs font-semibold text-forest disabled:opacity-60"
+          >
+            {saving ? 'در حال حذف…' : 'حذف'}
+          </button>
+        </div>
+      ) : null}
       {comment.replies.length > 0 ? (
         <div className="mt-1">
           {comment.replies.map((reply, index) => (
             <CommentThread
-              key={reply.id ?? `${depth}-${index}`}
+              key={`${reply.id ?? `${depth}-${index}`}:${subject ?? 'guest'}`}
               comment={reply}
               depth={depth + 1}
+              {...threadProps}
             />
           ))}
         </div>
@@ -77,15 +311,11 @@ function FoodCommentComposer({ foodId }) {
   }, [subject, foodId])
 
   useEffect(() => {
-    abortRef.current?.abort()
-    abortRef.current = null
-    savingRef.current = false
-    setSaving(false)
-    setBody('')
-    setFieldError('')
-    setFormError('')
-    setSuccessMessage('')
-  }, [foodId, subject, isAuthenticated])
+    const active = abortRef
+    return () => {
+      active.current?.abort()
+    }
+  }, [])
 
   if (!canShowCommentForm(isAuthenticated)) {
     return (
@@ -218,7 +448,38 @@ function FoodCommentComposer({ foodId }) {
   )
 }
 
-function FoodComments({ foodId, comments, status, errorMessage, onRetry }) {
+function FoodComments({
+  foodId,
+  comments,
+  status,
+  errorMessage,
+  onRetry,
+  onCommentsChange,
+}) {
+  const { isAuthenticated, subject } = useAuthSession()
+  const subjectRef = useRef(subject)
+  const foodIdRef = useRef(foodId)
+  const actionAbortRef = useRef(null)
+  const threadProps = {
+    foodId,
+    isAuthenticated,
+    subject,
+    subjectRef,
+    foodIdRef,
+    actionAbortRef,
+    onCommentsChange,
+  }
+
+  useLayoutEffect(() => {
+    subjectRef.current = subject
+    foodIdRef.current = foodId
+  }, [subject, foodId])
+
+  useEffect(() => {
+    actionAbortRef.current?.abort()
+    actionAbortRef.current = null
+  }, [foodId, subject, isAuthenticated])
+
   return (
     <section className="space-y-4" aria-labelledby="food-comments-title">
       <div>
@@ -231,7 +492,10 @@ function FoodComments({ foodId, comments, status, errorMessage, onRetry }) {
         </h2>
       </div>
 
-      <FoodCommentComposer foodId={foodId} />
+      <FoodCommentComposer
+        key={`${foodId}:${isAuthenticated ? subject ?? 'guest' : 'guest'}`}
+        foodId={foodId}
+      />
 
       {status === 'loading' || status === 'error' ? (
         <SectionState
@@ -251,8 +515,9 @@ function FoodComments({ foodId, comments, status, errorMessage, onRetry }) {
         <div className="space-y-3">
           {comments.map((comment, index) => (
             <CommentThread
-              key={comment.id ?? `comment-${index}`}
+              key={`${comment.id ?? `comment-${index}`}:${subject ?? 'guest'}`}
               comment={comment}
+              {...threadProps}
             />
           ))}
         </div>

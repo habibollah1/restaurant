@@ -298,6 +298,11 @@ function FoodDetailPage() {
                   status={commentsView.status}
                   errorMessage={commentsView.error}
                   onRetry={() => setCommentsReloadKey((value) => value + 1)}
+                  onCommentsChange={(updater) => {
+                    setComments((current) =>
+                      typeof updater === 'function' ? updater(current) : updater,
+                    )
+                  }}
                 />
               </div>
             ) : null}

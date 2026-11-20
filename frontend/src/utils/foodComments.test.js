@@ -4,13 +4,20 @@ import { test } from 'node:test'
 
 import {
   COMMENT_CREATED_MESSAGE,
+  canManageComment,
   canShowCommentForm,
   commentsAfterCreate,
   isCommentCreateSuccess,
+  isCommentDeleteSuccess,
+  isCommentUpdateSuccess,
   nextCommentDraftAfterCreate,
+  nextEditDraft,
   normalizeFoodComments,
+  removeCommentById,
+  replaceCommentBody,
   selectFoodCommentsView,
   shouldCommitCommentCreate,
+  shouldDeleteComment,
   validateCommentBody,
 } from './foodComments.js'
 
@@ -133,6 +140,91 @@ test('a failed create keeps the draft', () => {
       committed: true,
     }),
     'نظر ذخیره نشده',
+  )
+})
+
+test('manage buttons follow the signed-in comment owner, including replies', () => {
+  const root = { id: 1, user: 12, body: 'ریشه', replies: [] }
+  const reply = { id: 2, user: 15, body: 'پاسخ', replies: [] }
+  const owner = { isAuthenticated: true, subject: '12' }
+
+  assert.equal(canManageComment({ ...owner, comment: root }), true)
+  assert.equal(canManageComment({ ...owner, comment: reply }), false)
+  assert.equal(
+    canManageComment({ isAuthenticated: false, subject: null, comment: root }),
+    false,
+  )
+  assert.equal(
+    canManageComment({ isAuthenticated: true, subject: '9', comment: root }),
+    false,
+  )
+  assert.equal(
+    canManageComment({
+      isAuthenticated: true,
+      subject: 'authenticated',
+      comment: root,
+    }),
+    false,
+  )
+})
+
+test('a successful edit replaces only that comment body', () => {
+  const comments = [
+    {
+      id: 1,
+      user: 12,
+      body: 'قدیم',
+      replies: [{ id: 2, user: 12, body: 'پاسخ', replies: [] }],
+    },
+  ]
+  assert.equal(isCommentUpdateSuccess(200), true)
+  assert.equal(validateCommentBody('   '), 'متن نظر را وارد کنید.')
+  assert.equal(
+    nextEditDraft({ draft: 'جدید', status: 400, committed: true }),
+    'جدید',
+  )
+  assert.equal(
+    nextEditDraft({ draft: 'جدید', status: 200, committed: true }),
+    '',
+  )
+  const updated = replaceCommentBody(comments, 2, 'پاسخ تازه')
+  assert.equal(updated[0].body, 'قدیم')
+  assert.equal(updated[0].replies[0].body, 'پاسخ تازه')
+})
+
+test('delete removes the owned comment only after confirmation', () => {
+  const comments = [
+    {
+      id: 1,
+      body: 'ریشه',
+      replies: [{ id: 2, body: 'پاسخ', replies: [] }],
+    },
+  ]
+  assert.equal(shouldDeleteComment(false), false)
+  assert.equal(shouldDeleteComment(true), true)
+  assert.equal(isCommentDeleteSuccess(204), true)
+  assert.equal(isCommentDeleteSuccess(200), false)
+  assert.deepEqual(removeCommentById(comments, 2), [
+    { id: 1, body: 'ریشه', replies: [] },
+  ])
+  assert.deepEqual(comments[0].replies.length, 1)
+})
+
+test('comment update and delete use patch and delete with only body', () => {
+  const service = readFileSync(
+    new URL('../services/comments.js', import.meta.url),
+    'utf8',
+  )
+  const updateBlock = service.slice(service.indexOf('export function updateFoodComment'))
+  const deleteBlock = service.slice(service.indexOf('export function deleteFoodComment'))
+
+  assert.match(updateBlock, /api\.patch\(/)
+  assert.equal(updateBlock.includes('api.put'), false)
+  assert.match(updateBlock, /\{\s*body\s*\}/)
+  assert.match(deleteBlock, /api\.delete\(/)
+  assert.match(
+    readFileSync(new URL('../components/food/FoodComments.jsx', import.meta.url), 'utf8'),
+    /window\.confirm\(/,
   )
 })
 

@@ -206,13 +206,14 @@ class RecursiveCommentSerializer(serializers.ModelSerializer):
         model = Comment
         fields = [
             'id',
+            'user',
             'name',
             'body',
             'to',
             'datetime_created',
             'replies'
         ]
-        read_only_fields = ['datetime_created']
+        read_only_fields = ['user', 'datetime_created']
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_replies(self, obj):

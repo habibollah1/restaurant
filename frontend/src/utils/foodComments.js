@@ -7,6 +7,7 @@ function normalizeComment(item) {
 
   return {
     id: item.id,
+    user: item.user ?? null,
     name: typeof item.name === 'string' ? item.name : '',
     body: typeof item.body === 'string' ? item.body : '',
     datetimeCreated:
@@ -70,6 +71,58 @@ export function nextCommentDraftAfterCreate({ draft, status, committed }) {
 
 export function commentsAfterCreate(comments) {
   return Array.isArray(comments) ? comments : []
+}
+
+export function commentOwnerId(comment) {
+  const user = comment?.user
+  if (user == null || user === '') return null
+  if (typeof user === 'object') {
+    return user.id == null || user.id === '' ? null : String(user.id)
+  }
+  return String(user)
+}
+
+export function canManageComment({ isAuthenticated, subject, comment }) {
+  if (isAuthenticated !== true) return false
+  if (subject == null || subject === '' || subject === 'authenticated') return false
+  const ownerId = commentOwnerId(comment)
+  return ownerId != null && ownerId === String(subject)
+}
+
+export function isCommentUpdateSuccess(status) {
+  return status === 200
+}
+
+export function isCommentDeleteSuccess(status) {
+  return status === 204
+}
+
+export function shouldDeleteComment(confirmed) {
+  return confirmed === true
+}
+
+export function replaceCommentBody(comments, commentId, body) {
+  if (!Array.isArray(comments)) return []
+  return comments.map((comment) => ({
+    ...comment,
+    body: String(comment.id) === String(commentId) ? body : comment.body,
+    replies: replaceCommentBody(comment.replies, commentId, body),
+  }))
+}
+
+export function removeCommentById(comments, commentId) {
+  if (!Array.isArray(comments)) return []
+  return comments
+    .filter((comment) => String(comment.id) !== String(commentId))
+    .map((comment) => ({
+      ...comment,
+      replies: removeCommentById(comment.replies, commentId),
+    }))
+}
+
+export function nextEditDraft({ draft, status, committed }) {
+  if (committed && isCommentUpdateSuccess(status)) return ''
+  return draft
 }
 
 export function selectFoodCommentsView({

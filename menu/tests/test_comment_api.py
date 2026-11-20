@@ -414,6 +414,7 @@ class CommentAPITest(TestCase):
 
         self.assertEqual(len(parent_response["replies"]), 1)
         self.assertEqual(parent_response["replies"][0]["body"], "Child")
+        self.assertEqual(parent_response["replies"][0]["user"], self.user.id)
         self.assertEqual(
             parent_response["replies"][0]["replies"][0]["body"],
             "Grandchild",

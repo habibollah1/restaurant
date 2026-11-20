@@ -27,3 +27,23 @@ export function createFoodComment(foodId, body, options = {}) {
     },
   )
 }
+
+export function updateFoodComment(foodId, commentId, body, options = {}) {
+  return api.patch(
+    `/foods/${foodId}/comments/${commentId}/`,
+    { body },
+    {
+      ...options,
+      auth: true,
+      includeStatus: true,
+    },
+  )
+}
+
+export function deleteFoodComment(foodId, commentId, options = {}) {
+  return api.delete(`/foods/${foodId}/comments/${commentId}/`, {
+    ...options,
+    auth: true,
+    includeStatus: true,
+  })
+}

@@ -1861,3 +1861,5 @@ class RecursiveCommentSerializerTest(TestCase):
         self.assertEqual(serializer.data["name"], "Parent")
         self.assertEqual(serializer.data["replies"][0]["name"], "Child")
         self.assertEqual(serializer.data["replies"][0]["replies"], [])
+        self.assertIn("user", serializer.data)
+        self.assertIn("user", serializer.data["replies"][0])
