@@ -156,12 +156,13 @@ function Header() {
 
           {isAuthenticated ? (
             <div className="hidden items-center gap-2 md:flex">
-              <span
-                className="max-w-[9rem] truncate rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest"
-                title={accountLabel || 'حساب من'}
+              <Link
+                to="/profile"
+                className="max-w-[9rem] truncate rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+                title={accountLabel || 'پروفایل'}
               >
-                {accountLabel || '…'}
-              </span>
+                {accountLabel || 'پروفایل'}
+              </Link>
               <button
                 type="button"
                 className="inline-flex rounded-full border border-accent/35 bg-cream px-4 py-2 text-sm font-semibold text-forest transition-colors hover:bg-accent/15 disabled:opacity-50"
@@ -247,6 +248,13 @@ function Header() {
                     {accountLabel || 'کاربر'}
                   </span>
                 </p>
+                <Link
+                  to="/profile"
+                  className={`${plainLinkClass} px-3.5 py-2.5`}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  پروفایل
+                </Link>
                 <button
                   type="button"
                   className="mt-1 rounded-full border border-accent/35 bg-ivory px-3 py-2.5 text-center text-sm font-semibold text-forest disabled:opacity-50"
