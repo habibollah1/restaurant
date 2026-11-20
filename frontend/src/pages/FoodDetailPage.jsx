@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import FoodComments from '../components/food/FoodComments'
 import FoodCard from '../components/home/FoodCard'
 import FoodMedia from '../components/home/FoodMedia'
 import SectionState from '../components/home/SectionState'
 import { useCart } from '../context/CartContext'
 import { ApiError } from '../services/api'
+import { listFoodComments } from '../services/comments'
 import { getFood } from '../services/menu'
+import { normalizeFoodComments, selectFoodCommentsView } from '../utils/foodComments'
 import { mapFoodDetail } from '../utils/menuDisplay'
 
 function resolveErrorMessage(error, fallback) {
@@ -24,8 +27,20 @@ function FoodDetailPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [cartFeedback, setCartFeedback] = useState(null)
+  const [comments, setComments] = useState([])
+  const [commentsFoodId, setCommentsFoodId] = useState(null)
+  const [commentsStatus, setCommentsStatus] = useState('loading')
+  const [commentsError, setCommentsError] = useState('')
+  const [commentsReloadKey, setCommentsReloadKey] = useState(0)
 
   const adding = food ? isFoodPending(food.id) : false
+  const commentsView = selectFoodCommentsView({
+    commentsFoodId,
+    foodId: id,
+    comments,
+    status: commentsStatus,
+    error: commentsError,
+  })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,6 +81,53 @@ function FoodDetailPage() {
       controller.abort()
     }
   }, [id, reloadKey])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let alive = true
+    const requestedId = id
+
+    setComments([])
+    setCommentsFoodId(requestedId)
+    setCommentsStatus('loading')
+    setCommentsError('')
+
+    ;(async () => {
+      try {
+        const payload = await listFoodComments(requestedId, {
+          signal: controller.signal,
+        })
+        if (!alive || controller.signal.aborted) return
+
+        const normalized = normalizeFoodComments(payload)
+        if (!normalized.ok) {
+          setComments([])
+          setCommentsFoodId(requestedId)
+          setCommentsStatus('error')
+          setCommentsError('پاسخ نظرات غذا نامعتبر است.')
+          return
+        }
+
+        setComments(normalized.comments)
+        setCommentsFoodId(requestedId)
+        setCommentsStatus('ready')
+      } catch (error) {
+        if (!alive || controller.signal.aborted) return
+
+        setComments([])
+        setCommentsFoodId(requestedId)
+        setCommentsStatus('error')
+        setCommentsError(
+          resolveErrorMessage(error, 'دریافت نظرات ناموفق بود.'),
+        )
+      }
+    })()
+
+    return () => {
+      alive = false
+      controller.abort()
+    }
+  }, [id, commentsReloadKey])
 
   const handleAddToCart = async () => {
     if (!food || adding) return
@@ -229,6 +291,13 @@ function FoodDetailPage() {
                     </p>
                   )}
                 </section>
+
+                <FoodComments
+                  comments={commentsView.comments}
+                  status={commentsView.status}
+                  errorMessage={commentsView.error}
+                  onRetry={() => setCommentsReloadKey((value) => value + 1)}
+                />
               </div>
             ) : null}
           </SectionState>
