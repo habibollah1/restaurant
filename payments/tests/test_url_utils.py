@@ -123,3 +123,20 @@ class PaymentUrlBuilderTests(SimpleTestCase):
     def test_frontend_redirect_rejects_open_outcome(self):
         with self.assertRaises(ValueError):
             build_frontend_payment_redirect_url(outcome="//evil.example")
+
+    def test_frontend_redirect_accepts_finalization_notice(self):
+        url = build_frontend_payment_redirect_url(
+            outcome="pending",
+            order_id=7,
+            notice="finalization_pending",
+        )
+        self.assertIn("result=pending", url)
+        self.assertIn("notice=finalization_pending", url)
+        self.assertNotIn("success", url.split("pending", 1)[0])
+
+    def test_frontend_redirect_rejects_unknown_notice(self):
+        with self.assertRaises(ValueError):
+            build_frontend_payment_redirect_url(
+                outcome="pending",
+                notice="success",
+            )

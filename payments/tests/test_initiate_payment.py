@@ -166,6 +166,44 @@ class InitiatePaymentTests(TestCase):
         )
 
     @patch("payments.services.ZarinpalGateway.request_payment")
+    def test_retry_after_request_timeout_reuses_pending_payment(
+        self, mock_request
+    ):
+        mock_request.side_effect = [
+            ZarinpalTimeoutError("Zarinpal request timed out."),
+            {
+                "authority": "A100000020",
+                "payment_url": (
+                    "https://sandbox.zarinpal.com/pg/StartPay/A100000020"
+                ),
+            },
+        ]
+
+        with self.assertRaises(PaymentInitializationInProgressError):
+            initiate_payment(
+                order_id=self.order.id,
+                user=self.user,
+                callback_url=self.callback_url,
+            )
+
+        result = initiate_payment(
+            order_id=self.order.id,
+            user=self.user,
+            callback_url=self.callback_url,
+        )
+
+        payment = Payment.objects.get(order=self.order)
+        self.assertEqual(result["payment"].id, payment.id)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertEqual(payment.authority, "A100000020")
+        self.assertEqual(payment.failure_message, "")
+        self.assertEqual(mock_request.call_count, 2)
+        self.assertEqual(
+            Payment.objects.filter(order=self.order).count(),
+            1,
+        )
+
+    @patch("payments.services.ZarinpalGateway.request_payment")
     @patch("payments.services.ZarinpalGateway.verify_payment")
     def test_pending_with_authority_unknown_outcome_blocks_new_authority(
         self,

@@ -153,3 +153,33 @@ class PaymentStatusAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["payment_status"], Payment.Status.CANCELED)
         self.assertEqual(response.data["payment_id"], payment.id)
+        self.assertFalse(response.data["duplicate_review"])
+
+    def test_success_stays_visible_when_a_later_payment_is_duplicate(self):
+        success = Payment.objects.create(
+            order=self.order,
+            amount=Decimal("100000.00"),
+            authority="A-STATUS-PAID",
+            status=Payment.Status.SUCCESS,
+            ref_id="REF-PAID",
+        )
+        Payment.objects.create(
+            order=self.order,
+            amount=Decimal("100000.00"),
+            authority="A-STATUS-DUPLICATE",
+            status=Payment.Status.DUPLICATE,
+            ref_id="REF-DUP",
+        )
+        self.order.status = Order.STATUS_ORDER_PAID
+        self.order.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.get(self.url, {"order_id": self.order.id})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["payment_status"], Payment.Status.SUCCESS)
+        self.assertEqual(response.data["payment_id"], success.id)
+        self.assertEqual(response.data["order_status"], Order.STATUS_ORDER_PAID)
+        self.assertTrue(response.data["duplicate_review"])
+        self.assertNotIn("authority", response.data)
+        self.assertNotIn("ref_id", response.data)

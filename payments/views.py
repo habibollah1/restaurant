@@ -20,6 +20,7 @@ from .services import (
     PaymentError,
     OrderNotFoundError,
     OrderAccessDeniedError,
+    PaymentFinalizationError,
     PaymentNotFoundError,
     PaymentVerificationError,
 )
@@ -29,7 +30,7 @@ from .url_utils import (
 )
 
 
-def _payment_result_redirect(*, outcome, order_id=None):
+def _payment_result_redirect(*, outcome, order_id=None, notice=None):
     """
     302 Found: callback is a browser GET from the gateway; redirect the
     same navigation to a fixed frontend result page for display/polling.
@@ -38,6 +39,7 @@ def _payment_result_redirect(*, outcome, order_id=None):
         build_frontend_payment_redirect_url(
             outcome=outcome,
             order_id=order_id,
+            notice=notice,
         )
     )
 
@@ -185,6 +187,14 @@ class PaymentCallbackView(APIView):
         except PaymentNotFoundError:
             return _payment_result_redirect(outcome="failed")
 
+        except PaymentFinalizationError as exc:
+            order_id = getattr(getattr(exc, "payment", None), "order_id", None)
+            return _payment_result_redirect(
+                outcome="pending",
+                order_id=order_id,
+                notice="finalization_pending",
+            )
+
         except PaymentVerificationError as exc:
             order_id = getattr(getattr(exc, "payment", None), "order_id", None)
             return _payment_result_redirect(
@@ -226,8 +236,9 @@ class PaymentStatusView(APIView):
         description=(
             "Returns a safe payment-status snapshot for an order owned by the "
             "authenticated user. Prefer a successful payment over a newer "
-            "pending/failed payment. Does not expose Authority or raw gateway "
-            "payloads."
+            "pending/failed payment. `duplicate_review` is true when another "
+            "gateway-confirmed payment still needs manual review. Does not "
+            "expose Authority or raw gateway payloads."
         ),
         parameters=[
             OpenApiParameter(

@@ -30,9 +30,12 @@ class ZarinpalGateway:
                 "https://sandbox.zarinpal.com/pg/StartPay/"
             )
         else:
+            # Request, verify, and StartPay hosts from the current Zarinpal
+            # gateway docs: https://payment.zarinpal.com/pg/v4/payment/request.json
+            # and https://payment.zarinpal.com/pg/StartPay/{authority}
             base_url = "https://payment.zarinpal.com"
             self.start_pay_url = (
-                "https://www.zarinpal.com/pg/StartPay/"
+                "https://payment.zarinpal.com/pg/StartPay/"
             )
 
         self.request_url = (

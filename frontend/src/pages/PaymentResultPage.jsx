@@ -81,6 +81,9 @@ function paymentStatusCopy(paymentStatus) {
   }
 }
 
+const FINALIZATION_PENDING_NOTICE =
+  'تأیید پرداخت از درگاه دریافت شد، اما ثبت نهایی آن موقتاً با مشکل مواجه شد. لطفاً وضعیت پرداخت را دوباره بررسی کنید.'
+
 function toneClasses(tone) {
   if (tone === 'success') return 'border-forest/20 bg-sage/40'
   if (tone === 'pending' || tone === 'warning') return 'border-accent/30 bg-accent/10'
@@ -95,6 +98,8 @@ function PaymentResultPage() {
 
   const orderId = parseOrderId(searchParams.get('order_id'))
   const resultHint = searchParams.get('result')
+  const finalizationNotice =
+    searchParams.get('notice') === 'finalization_pending'
   const returnFrom = `${location.pathname}${location.search}`
 
   const [snapshot, setSnapshot] = useState(null)
@@ -262,6 +267,26 @@ function PaymentResultPage() {
               <h2 className="text-xl font-extrabold text-ink">{copy.title}</h2>
               <p className="mt-2 text-sm leading-7 text-muted">{copy.body}</p>
             </div>
+            {finalizationNotice && paymentStatus === 'pending' ? (
+              <p className="text-sm leading-7 text-muted" role="status">
+                {FINALIZATION_PENDING_NOTICE}
+              </p>
+            ) : null}
+            {viewSnapshot.duplicate_review && paymentStatus !== 'duplicate' ? (
+              <div
+                className="rounded-[1.5rem] border border-accent/30 bg-accent/10 px-5 py-6"
+                role="status"
+              >
+                <h2 className="text-xl font-extrabold text-ink">
+                  پرداخت تکراری نیازمند بررسی
+                </h2>
+                <p className="mt-2 text-sm leading-7 text-muted">
+                  یک پرداخت دیگر توسط درگاه تأیید شده اما روی این سفارش اعمال
+                  نشده است. وضعیت سفارش بالا معتبر است و پرداخت اضافی باید
+                  جداگانه بررسی شود.
+                </p>
+              </div>
+            ) : null}
 
             <dl className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5 text-sm">
               <div className="flex items-center justify-between gap-3">

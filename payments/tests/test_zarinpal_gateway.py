@@ -14,6 +14,29 @@ from payments.gateways.zarinpal import (
 
 @override_settings(
     ZARINPAL_MERCHANT_ID="test-merchant-id",
+    ZARINPAL_SANDBOX=False,
+)
+class ZarinpalProductionUrlTests(SimpleTestCase):
+
+    def test_production_urls_match_current_gateway_docs(self):
+        gateway = ZarinpalGateway()
+
+        self.assertEqual(
+            gateway.request_url,
+            "https://payment.zarinpal.com/pg/v4/payment/request.json",
+        )
+        self.assertEqual(
+            gateway.verify_url,
+            "https://payment.zarinpal.com/pg/v4/payment/verify.json",
+        )
+        self.assertEqual(
+            gateway.start_pay_url,
+            "https://payment.zarinpal.com/pg/StartPay/",
+        )
+
+
+@override_settings(
+    ZARINPAL_MERCHANT_ID="test-merchant-id",
     ZARINPAL_SANDBOX=True,
 )
 class ZarinpalGatewayTests(SimpleTestCase):

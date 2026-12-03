@@ -1,5 +1,5 @@
 
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.utils import timezone
 
 from menu.models import Order
@@ -54,61 +54,102 @@ class PaymentVerificationError(PaymentError):
         self.payment = payment
 
 
+class PaymentFinalizationError(PaymentVerificationError):
+    """Verify succeeded, but saving that result did not commit."""
+
+
+def _is_mysql_deadlock(exc):
+    return bool(exc.args) and exc.args[0] == 1213
+
+
+def _commit_db_attempt(operation, *, payment, finalization=False):
+    """Retry only the database transaction after MySQL error 1213.
+
+    The callable must open its own atomic block. Gateway verification
+    stays outside this loop so a saved result is never requested again.
+    ``finalization=True`` is only for a verify result that already
+    succeeded and could not be committed.
+    """
+    last_error = None
+    for _attempt in range(3):
+        try:
+            return operation()
+        except OperationalError as exc:
+            if not _is_mysql_deadlock(exc):
+                raise
+            last_error = exc
+    error_class = (
+        PaymentFinalizationError
+        if finalization
+        else PaymentVerificationError
+    )
+    raise error_class(
+        "Saving the payment result hit a database deadlock.",
+        payment=payment,
+    ) from last_error
+
+
 def _mark_payment_unsuccessful(payment, *, status, message):
-    with transaction.atomic():
-        locked_payment = Payment.objects.select_for_update().get(
-            pk=payment.pk
-        )
-
-        if locked_payment.status == Payment.Status.SUCCESS:
-            return {
-                "payment": locked_payment,
-                "result": "success",
-                "message": "Payment was already verified.",
-            }
-
-        if locked_payment.status == Payment.Status.DUPLICATE:
-            return {
-                "payment": locked_payment,
-                "result": "duplicate",
-                "message": (
-                    "This payment requires duplicate-payment review."
-                ),
-            }
-
-        if locked_payment.status in (
-            Payment.Status.FAILED,
-            Payment.Status.CANCELED,
-        ):
-            return {
-                "payment": locked_payment,
-                "result": (
-                    "failed"
-                    if locked_payment.status == Payment.Status.FAILED
-                    else "canceled"
-                ),
-                "message": locked_payment.failure_message or message,
-            }
-
-        if locked_payment.status != Payment.Status.PENDING:
-            raise PaymentVerificationError(
-                "Payment status changed during verification."
+    def attempt():
+        with transaction.atomic():
+            # Lock the order before the payment, matching settlement.
+            # The order row is not updated on this path.
+            Order.objects.select_for_update().get(pk=payment.order_id)
+            locked_payment = Payment.objects.select_for_update().get(
+                pk=payment.pk
             )
 
-        locked_payment.status = status
-        locked_payment.failure_message = str(message)
-        locked_payment.save(
-            update_fields=["status", "failure_message"]
-        )
+            if locked_payment.status == Payment.Status.SUCCESS:
+                return {
+                    "payment": locked_payment,
+                    "result": "success",
+                    "message": "Payment was already verified.",
+                }
 
-    result_name = (
-        "failed" if status == Payment.Status.FAILED else "canceled"
-    )
-    return {
-        "payment": locked_payment,
-        "result": result_name,
-        "message": str(message),
-    }
+            if locked_payment.status == Payment.Status.DUPLICATE:
+                return {
+                    "payment": locked_payment,
+                    "result": "duplicate",
+                    "message": (
+                        "This payment requires duplicate-payment review."
+                    ),
+                }
+
+            if locked_payment.status in (
+                Payment.Status.FAILED,
+                Payment.Status.CANCELED,
+            ):
+                return {
+                    "payment": locked_payment,
+                    "result": (
+                        "failed"
+                        if locked_payment.status == Payment.Status.FAILED
+                        else "canceled"
+                    ),
+                    "message": locked_payment.failure_message or message,
+                }
+
+            if locked_payment.status != Payment.Status.PENDING:
+                raise PaymentVerificationError(
+                    "Payment status changed during verification."
+                )
+
+            locked_payment.status = status
+            locked_payment.failure_message = str(message)
+            locked_payment.save(
+                update_fields=["status", "failure_message"]
+            )
+
+            result_name = (
+                "failed" if status == Payment.Status.FAILED else "canceled"
+            )
+            return {
+                "payment": locked_payment,
+                "result": result_name,
+                "message": str(message),
+            }
+
+    return _commit_db_attempt(attempt, payment=payment)
 
 
 def _finalize_successful_verification(payment, *, ref_id):
@@ -117,59 +158,93 @@ def _finalize_successful_verification(payment, *, ref_id):
             "Gateway verification succeeded without a reference ID."
         )
 
-    with transaction.atomic():
-        locked_order = (
-            Order.objects
-            .select_for_update()
-            .get(pk=payment.order_id)
-        )
-
-        locked_payment = Payment.objects.select_for_update().get(
-            pk=payment.pk
-        )
-
-        if locked_payment.status == Payment.Status.SUCCESS:
-            return {
-                "payment": locked_payment,
-                "result": "success",
-                "message": "Payment was already verified.",
-            }
-
-        if locked_payment.status == Payment.Status.DUPLICATE:
-            return {
-                "payment": locked_payment,
-                "result": "duplicate",
-                "message": (
-                    "This payment requires duplicate-payment review."
-                ),
-            }
-
-        if locked_payment.status not in (
-            Payment.Status.PENDING,
-            Payment.Status.FAILED,
-            Payment.Status.CANCELED,
-        ):
-            raise PaymentVerificationError(
-                "Payment status changed during verification."
+    def attempt():
+        with transaction.atomic():
+            locked_order = (
+                Order.objects
+                .select_for_update()
+                .get(pk=payment.order_id)
             )
 
-        another_success_exists = Payment.objects.filter(
-            order_id=locked_order.pk,
-            status=Payment.Status.SUCCESS,
-        ).exclude(
-            pk=locked_payment.pk
-        ).exists()
-
-        locked_payment.ref_id = str(ref_id)
-        locked_payment.verified_at = timezone.now()
-
-        def mark_duplicate():
-            locked_payment.status = Payment.Status.DUPLICATE
-            locked_payment.failure_message = (
-                "Gateway confirmed this payment, but the order "
-                "was already paid or is no longer payable. "
-                "Manual review and possible refund are required."
+            locked_payment = Payment.objects.select_for_update().get(
+                pk=payment.pk
             )
+
+            if locked_payment.status == Payment.Status.SUCCESS:
+                return {
+                    "payment": locked_payment,
+                    "result": "success",
+                    "message": "Payment was already verified.",
+                }
+
+            if locked_payment.status == Payment.Status.DUPLICATE:
+                return {
+                    "payment": locked_payment,
+                    "result": "duplicate",
+                    "message": (
+                        "This payment requires duplicate-payment review."
+                    ),
+                }
+
+            if locked_payment.status not in (
+                Payment.Status.PENDING,
+                Payment.Status.FAILED,
+                Payment.Status.CANCELED,
+            ):
+                raise PaymentVerificationError(
+                    "Payment status changed during verification."
+                )
+
+            another_success_exists = Payment.objects.filter(
+                order_id=locked_order.pk,
+                status=Payment.Status.SUCCESS,
+            ).exclude(
+                pk=locked_payment.pk
+            ).exists()
+
+            locked_payment.ref_id = str(ref_id)
+            locked_payment.verified_at = timezone.now()
+
+            def mark_duplicate():
+                locked_payment.status = Payment.Status.DUPLICATE
+                locked_payment.failure_message = (
+                    "Gateway confirmed this payment, but the order "
+                    "was already paid or is no longer payable. "
+                    "Manual review and possible refund are required."
+                )
+                locked_payment.save(
+                    update_fields=[
+                        "status",
+                        "ref_id",
+                        "verified_at",
+                        "failure_message",
+                    ]
+                )
+                return {
+                    "payment": locked_payment,
+                    "result": "duplicate",
+                    "message": (
+                        "Payment was received by the gateway but was not "
+                        "applied to the order. Manual review is required."
+                    ),
+                }
+
+            # Under select_for_update, order status cannot change until we
+            # commit/rollback. Non-UNPAID (including CANCELED) must not become
+            # a normal SUCCESS settlement.
+            if (
+                another_success_exists
+                or locked_order.status != Order.STATUS_ORDER_UNPAID
+            ):
+                return mark_duplicate()
+
+            try:
+                mark_order_paid(locked_order)
+            except OrderStatusTransitionError:
+                return mark_duplicate()
+
+            locked_payment.status = Payment.Status.SUCCESS
+            locked_payment.failure_message = ""
             locked_payment.save(
                 update_fields=[
                     "status",
@@ -178,45 +253,18 @@ def _finalize_successful_verification(payment, *, ref_id):
                     "failure_message",
                 ]
             )
+
             return {
                 "payment": locked_payment,
-                "result": "duplicate",
-                "message": (
-                    "Payment was received by the gateway but was not "
-                    "applied to the order. Manual review is required."
-                ),
+                "result": "success",
+                "message": "Payment successfully verified.",
             }
 
-        # Under select_for_update, order status cannot change until we
-        # commit/rollback. Non-UNPAID (including CANCELED) must not become
-        # a normal SUCCESS settlement.
-        if (
-            another_success_exists
-            or locked_order.status != Order.STATUS_ORDER_UNPAID
-        ):
-            return mark_duplicate()
-
-        try:
-            mark_order_paid(locked_order)
-        except OrderStatusTransitionError:
-            return mark_duplicate()
-
-        locked_payment.status = Payment.Status.SUCCESS
-        locked_payment.failure_message = ""
-        locked_payment.save(
-            update_fields=[
-                "status",
-                "ref_id",
-                "verified_at",
-                "failure_message",
-            ]
-        )
-
-    return {
-        "payment": locked_payment,
-        "result": "success",
-        "message": "Payment successfully verified.",
-    }
+    return _commit_db_attempt(
+        attempt,
+        payment=payment,
+        finalization=True,
+    )
 
 
 def _apply_verification_result(payment, verification, gateway_status):
@@ -422,14 +470,40 @@ def _request_authority_for_payment(payment, callback_url):
     }
 
 
+def _claim_authorityless_retry(payment):
+    """
+    Allow another gateway request after a finished attempt left a pending
+    row with no Authority and a recorded failure.
+
+    An empty failure_message means a request may still be in flight.
+    Clearing the message claims the row so a concurrent retry blocks.
+    """
+    with transaction.atomic():
+        locked_payment = Payment.objects.select_for_update().get(
+            pk=payment.pk
+        )
+        if (
+            locked_payment.status != Payment.Status.PENDING
+            or locked_payment.authority
+            or not locked_payment.failure_message
+        ):
+            return False
+
+        locked_payment.failure_message = ""
+        locked_payment.save(update_fields=["failure_message"])
+        return True
+
+
 def initiate_payment(order_id, user, callback_url):
     payment, created = start_payment(order_id, user)
 
     if not created:
         if not payment.authority:
-            raise PaymentInitializationInProgressError(
-                "Payment initialization is already in progress."
-            )
+            if not _claim_authorityless_retry(payment):
+                raise PaymentInitializationInProgressError(
+                    "Payment initialization is already in progress."
+                )
+            return _request_authority_for_payment(payment, callback_url)
 
         outcome, settled = _settle_existing_pending_payment(payment)
 
@@ -482,9 +556,20 @@ def process_callback(authority, gateway_status):
             ),
         }
 
-    # PENDING: normal path.
-    # FAILED/CANCELED: still verify so a late successful gateway
-    # confirmation can be recovered instead of leaving money orphaned.
+    # Official Zarinpal guide: Status=NOK means the buyer canceled or the
+    # payment failed. Do not call verify. A repeated NOK is idempotent.
+    # Status=OK still verifies, including a late confirmation after a
+    # local failed/canceled row, so an orphaned success can be recovered.
+    if gateway_status == "NOK":
+        return _mark_payment_unsuccessful(
+            payment,
+            status=Payment.Status.CANCELED,
+            message=(
+                "Gateway reported Status=NOK. "
+                "The payment was not verified."
+            ),
+        )
+
     if payment.status not in (
         Payment.Status.PENDING,
         Payment.Status.FAILED,
@@ -537,6 +622,11 @@ def get_order_payment_status(*, order_id, user):
         .first()
     )
 
+    duplicate_review = Payment.objects.filter(
+        order=order,
+        status=Payment.Status.DUPLICATE,
+    ).exists()
+
     if payment is None:
         return {
             "order_id": order.id,
@@ -544,6 +634,7 @@ def get_order_payment_status(*, order_id, user):
             "payment_status": "none",
             "payment_id": None,
             "amount": None,
+            "duplicate_review": False,
         }
 
     return {
@@ -552,4 +643,5 @@ def get_order_payment_status(*, order_id, user):
         "payment_status": payment.status,
         "payment_id": payment.id,
         "amount": str(payment.amount),
+        "duplicate_review": duplicate_review,
     }

@@ -59,3 +59,10 @@ class PaymentStatusResponseSerializer(serializers.Serializer):
             "converts toman to rial only when calling the gateway API."
         ),
     )
+    duplicate_review = serializers.BooleanField(
+        help_text=(
+            "True when a gateway-confirmed payment could not be applied "
+            "to the order and needs manual review, including when an "
+            "earlier successful payment is the preferred status."
+        ),
+    )

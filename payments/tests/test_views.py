@@ -12,6 +12,7 @@ from payments.services import (
     OrderNotFoundError,
     OrderAccessDeniedError,
     PaymentNotFoundError,
+    PaymentFinalizationError,
     PaymentVerificationError,
 )
 
@@ -191,7 +192,14 @@ class PaymentCallbackAPITests(SimpleTestCase):
             ref_id="987654321",
         )
 
-    def _assert_frontend_redirect(self, response, *, path, order_id=None):
+    def _assert_frontend_redirect(
+        self,
+        response,
+        *,
+        path,
+        order_id=None,
+        notice=None,
+    ):
         self.assertEqual(response.status_code, 302)
         parsed = urlparse(response["Location"])
         self.assertEqual(parsed.scheme, "http")
@@ -205,6 +213,10 @@ class PaymentCallbackAPITests(SimpleTestCase):
             self.assertEqual(query.get("order_id"), [str(order_id)])
         self.assertNotIn("Authority", query)
         self.assertNotIn("ref_id", query)
+        if notice is None:
+            self.assertNotIn("notice", query)
+        else:
+            self.assertEqual(query.get("notice"), [notice])
 
     @patch("payments.views.process_callback")
     def test_callback_missing_params_redirects_to_failed(
@@ -338,6 +350,31 @@ class PaymentCallbackAPITests(SimpleTestCase):
             path="/payment/pending",
         )
         # No order_id when process_callback raises before a payment is known.
+
+    @patch("payments.views.process_callback")
+    def test_finalization_error_redirects_to_pending_with_notice(
+        self,
+        mock_callback,
+    ):
+        mock_callback.side_effect = PaymentFinalizationError(
+            "Saving the payment result hit a database deadlock.",
+            payment=self.make_payment(),
+        )
+
+        response = self.client.get(
+            self.url,
+            {
+                "Authority": "A100000001",
+                "Status": "OK",
+            },
+        )
+
+        self._assert_frontend_redirect(
+            response,
+            path="/payment/pending",
+            order_id=125,
+            notice="finalization_pending",
+        )
 
     @patch("payments.views.process_callback")
     def test_callback_payment_error_redirects_to_failed(

@@ -135,6 +135,7 @@ class PaymentCallbackRedirectIntegrationTests(TestCase):
             order_id=self.order.id,
         )
         self.assertEqual(self.payment.status, Payment.Status.CANCELED)
+        mock_verify.assert_not_called()
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
     def test_verify_timeout_redirects_to_pending_without_mutation(
