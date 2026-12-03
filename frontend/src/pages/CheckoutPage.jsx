@@ -29,6 +29,7 @@ function formatApiError(error, fallback) {
 }
 
 function CheckoutPage() {
+  const { isAuthenticated, subject } = useAuthSession()
   const navigate = useNavigate()
   const {
     cart,
@@ -51,8 +52,6 @@ function CheckoutPage() {
   const submittingRef = useRef(false)
   /** Stays true after a successful create so a second POST cannot race state. */
   const orderCompletedRef = useRef(false)
-
-  const { isAuthenticated, subject } = useAuthSession()
 
   useEffect(() => {
     if (!isAuthenticated) return undefined
