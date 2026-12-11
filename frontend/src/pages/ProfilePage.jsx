@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
+import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
+import PageHeader from '../components/ui/PageHeader'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { ApiError } from '../services/api'
 import { getCurrentUser } from '../services/auth'
@@ -180,13 +183,12 @@ function ProfilePage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-10">
-        <div className="mb-6 space-y-1">
-          <p className="text-sm font-medium text-accent">حساب کاربری</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">پروفایل</h1>
-          <p className="text-sm text-muted">
-            نام کاربری فقط برای نمایش است. آدرس تحویل را می‌توانید به‌روز کنید.
-          </p>
-        </div>
+        <PageHeader
+          className="mb-6"
+          eyebrow="حساب کاربری"
+          title="پروفایل"
+          description="نام کاربری فقط برای نمایش است. آدرس تحویل را می‌توانید به‌روز کنید."
+        />
 
         {viewStatus === 'loading' || viewStatus === 'error' ? (
           <SectionState
@@ -201,8 +203,9 @@ function ProfilePage() {
         ) : null}
 
         {formVisible ? (
-          <form
-            className="space-y-5 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-6"
+          <Card
+            as="form"
+            className="space-y-5 p-4 sm:p-6"
             onSubmit={handleSubmit}
             noValidate
           >
@@ -215,7 +218,7 @@ function ProfilePage() {
                 name="username"
                 value={username}
                 readOnly
-                className="min-h-11 w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 text-sm text-ink outline-none"
+                className="min-h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
             </div>
 
@@ -272,14 +275,10 @@ function ProfilePage() {
               </p>
             ) : null}
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-60"
-            >
-              {saving ? 'در حال ذخیره…' : 'ذخیره پروفایل'}
-            </button>
-          </form>
+            <Button type="submit" loading={saving}>
+              ذخیره پروفایل
+            </Button>
+          </Card>
         ) : null}
       </section>
     </div>
@@ -301,7 +300,7 @@ function ProfileField({
   multiline = true,
 }) {
   const fieldClass =
-    'w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-forest/30 focus:bg-ivory disabled:opacity-60'
+    'w-full rounded-control border border-border-strong bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:border-error disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text'
   const fieldProps = {
     id,
     name: id,
@@ -322,9 +321,9 @@ function ProfileField({
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="block text-sm font-medium text-ink">
           {label}
-          {required ? <span className="text-accent"> *</span> : null}
+          {required ? <span className="text-error"> *</span> : null}
         </label>
-        {hint ? <span className="text-[11px] text-muted">{hint}</span> : null}
+        {hint ? <span className="text-sm text-text-muted">{hint}</span> : null}
       </div>
       {multiline ? (
         <textarea {...fieldProps} rows={4} />
@@ -332,7 +331,7 @@ function ProfileField({
         <input {...fieldProps} type="text" />
       )}
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-red-700" role="alert">
+        <p id={`${id}-error`} className="text-sm text-error" role="alert">
           {error}
         </p>
       ) : null}

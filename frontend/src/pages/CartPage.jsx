@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import FoodMedia from '../components/home/FoodMedia'
 import SectionState from '../components/home/SectionState'
+import Button, { buttonClassName } from '../components/ui/Button'
+import Card from '../components/ui/Card'
+import { inputClassName } from '../components/ui/Input'
+import PageHeader from '../components/ui/PageHeader'
 import { useCart } from '../context/CartContext'
 import { formatToman } from '../utils/formatMoney'
 import { mapCartItemVisual } from '../utils/menuDisplay'
@@ -74,10 +78,7 @@ function CartPage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-        <div className="mb-6 space-y-1">
-          <p className="text-sm font-medium text-accent">سفارش شما</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">سبد خرید</h1>
-        </div>
+        <PageHeader className="mb-6" eyebrow="سفارش شما" title="سبد خرید" />
 
         {status === 'loading' || status === 'error' ? (
           <SectionState
@@ -88,18 +89,15 @@ function CartPage() {
         ) : null}
 
         {status === 'ready' && isEmpty ? (
-          <div className="rounded-[1.5rem] border border-forest/8 bg-ivory px-5 py-10 text-center">
+          <Card className="px-5 py-10 text-center">
             <p className="text-base font-bold text-ink">سبد خرید خالی است</p>
             <p className="mt-2 text-sm leading-7 text-muted">
               هنوز غذایی به سبد اضافه نکرده‌اید. از منو انتخاب کنید.
             </p>
-            <Link
-              to="/menu"
-              className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
-            >
+            <Link to="/menu" className={buttonClassName('primary', 'mt-5')}>
               مشاهده منو
             </Link>
-          </div>
+          </Card>
         ) : null}
 
         {status === 'ready' && !isEmpty ? (
@@ -120,9 +118,10 @@ function CartPage() {
                   const busy = isItemPending(item.id)
 
                   return (
-                    <li
+                    <Card
+                      as="li"
                       key={item.id}
-                      className="flex flex-col gap-4 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:flex-row sm:items-center sm:p-5"
+                      className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5"
                     >
                       <div className="h-24 w-full shrink-0 overflow-hidden rounded-2xl sm:h-24 sm:w-28">
                         <FoodMedia
@@ -155,46 +154,48 @@ function CartPage() {
 
                         <div className="flex flex-wrap items-center gap-2">
                           <div className="inline-flex items-center rounded-full border border-forest/12 bg-cream">
-                            <button
+                            <Button
                               type="button"
-                              className="inline-flex h-10 w-10 items-center justify-center text-forest disabled:opacity-40"
+                              variant="ghost"
+                              className="size-11 !px-0"
                               aria-label="کاهش تعداد"
                               disabled={busy || visual.quantity <= 1}
                               onClick={() => handleDecrease(item)}
                             >
                               −
-                            </button>
+                            </Button>
                             <span className="min-w-8 text-center text-sm font-bold text-ink">
                               {visual.quantity}
                             </span>
-                            <button
+                            <Button
                               type="button"
-                              className="inline-flex h-10 w-10 items-center justify-center text-forest disabled:opacity-40"
+                              variant="ghost"
+                              className="size-11 !px-0"
                               aria-label="افزایش تعداد"
                               disabled={busy || visual.quantity >= 32767}
                               onClick={() => handleIncrease(item)}
                             >
                               +
-                            </button>
+                            </Button>
                           </div>
 
-                          <button
+                          <Button
                             type="button"
-                            className="inline-flex min-h-10 items-center justify-center rounded-full px-4 text-xs font-semibold text-muted transition-colors hover:bg-sage/60 hover:text-forest disabled:opacity-40"
+                            variant="danger"
                             disabled={busy}
                             onClick={() => handleRemove(item.id)}
                           >
                             {busy ? 'در حال انجام…' : 'حذف'}
-                          </button>
+                          </Button>
                         </div>
                       </div>
-                    </li>
+                    </Card>
                   )
                 })}
               </ul>
             </div>
 
-            <aside className="space-y-4 rounded-[1.5rem] border border-forest/8 bg-ivory p-5 shadow-[0_8px_24px_rgba(36,53,43,0.05)]">
+            <Card as="aside" className="space-y-4 p-5">
               <h2 className="text-lg font-extrabold text-ink">خلاصه سفارش</h2>
 
               <dl className="space-y-3 text-sm">
@@ -237,18 +238,14 @@ function CartPage() {
                       name="coupon"
                       value={couponCode}
                       onChange={(event) => setCouponCode(event.target.value)}
-                      className="min-h-11 flex-1 rounded-full border border-forest/12 bg-cream px-4 text-sm text-ink outline-none focus:border-forest/30"
+                      className={inputClassName('rounded-full')}
                       placeholder="مثلاً SUMMER"
                       autoComplete="off"
                       disabled={couponPending}
                     />
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
-                      disabled={couponPending}
-                    >
-                      {couponPending ? 'در حال اعمال…' : 'اعمال'}
-                    </button>
+                    <Button type="submit" loading={couponPending}>
+                      اعمال
+                    </Button>
                   </div>
                   {couponMessage ? (
                     <p className="text-xs text-forest" role="status">
@@ -261,7 +258,7 @@ function CartPage() {
               {isAuthenticated ? (
                 <Link
                   to="/checkout"
-                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                  className={buttonClassName('primary', 'w-full')}
                 >
                   ادامه ثبت سفارش
                 </Link>
@@ -269,19 +266,16 @@ function CartPage() {
                 <Link
                   to="/login"
                   state={{ from: '/checkout' }}
-                  className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                  className={buttonClassName('primary', 'w-full')}
                 >
                   ورود برای ثبت سفارش
                 </Link>
               )}
 
-              <Link
-                to="/menu"
-                className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-4 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
-              >
+              <Link to="/menu" className={buttonClassName('outline', 'w-full')}>
                 ادامه خرید از منو
               </Link>
-            </aside>
+            </Card>
           </div>
         ) : null}
       </section>

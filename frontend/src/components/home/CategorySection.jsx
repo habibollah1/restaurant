@@ -13,7 +13,7 @@ function CategorySection({
     <section className="mx-auto max-w-6xl px-4 pb-2 md:px-6 md:pb-4">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-accent">دسته‌بندی</p>
+          <p className="text-sm font-medium text-primary">دسته‌بندی</p>
           <h2 className="mt-1 text-xl font-extrabold text-ink md:text-2xl">
             انتخاب بر اساس سلیقه
           </h2>

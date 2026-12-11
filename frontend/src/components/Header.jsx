@@ -16,14 +16,14 @@ const navItems = [
 
 const linkClass = ({ isActive }) =>
   [
-    'rounded-full px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap',
+    'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-medium transition-colors whitespace-nowrap',
     isActive
       ? 'bg-forest text-ivory'
       : 'text-muted hover:bg-sage/70 hover:text-forest',
   ].join(' ')
 
 const plainLinkClass =
-  'rounded-full px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-sage/70 hover:text-forest whitespace-nowrap'
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-sage/70 hover:text-forest whitespace-nowrap'
 
 function Header() {
   const { itemCount } = useCart()
@@ -91,10 +91,10 @@ function Header() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:gap-4 md:px-6 md:py-3.5">
         <Link
           to="/"
-          className="flex min-w-0 items-center gap-2.5"
+          className="flex min-h-11 min-w-11 items-center gap-2.5"
           onClick={() => setMenuOpen(false)}
         >
-          <BrandLogo className="h-10 w-10 shrink-0" />
+          <BrandLogo className="h-11 w-11 shrink-0" />
           <span className="min-w-0">
             <span className="block truncate text-base font-extrabold tracking-tight text-forest md:text-lg">
               {restaurantName}
@@ -140,7 +140,7 @@ function Header() {
         <div className="flex shrink-0 items-center gap-2">
           <Link
             to="/cart"
-            className="relative inline-flex items-center gap-1.5 rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+            className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-forest/12 bg-ivory px-3 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
             aria-label={
               badgeLabel ? `سبد خرید، ${badgeLabel} قلم` : 'سبد خرید'
             }
@@ -158,14 +158,14 @@ function Header() {
             <div className="hidden items-center gap-2 md:flex">
               <Link
                 to="/profile"
-                className="max-w-[9rem] truncate rounded-full border border-forest/12 bg-ivory px-3 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+                className="inline-flex min-h-11 max-w-[9rem] items-center truncate rounded-full border border-border-strong bg-surface px-3 text-sm font-medium text-primary hover:bg-secondary"
                 title={accountLabel || 'پروفایل'}
               >
                 {accountLabel || 'پروفایل'}
               </Link>
               <button
                 type="button"
-                className="inline-flex rounded-full border border-accent/35 bg-cream px-4 py-2 text-sm font-semibold text-forest transition-colors hover:bg-accent/15 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-background px-4 text-sm font-semibold text-primary hover:bg-secondary disabled:bg-disabled disabled:text-disabled-text"
                 onClick={handleLogout}
                 disabled={loggingOut}
               >
@@ -175,7 +175,7 @@ function Header() {
           ) : (
             <Link
               to="/login"
-              className="hidden rounded-full border border-forest/12 bg-ivory px-4 py-2 text-sm font-medium text-forest transition-colors hover:bg-sage/60 md:inline-flex"
+              className="hidden min-h-11 items-center rounded-full border border-border-strong bg-surface px-4 text-sm font-medium text-primary hover:bg-secondary md:inline-flex"
             >
               ورود
             </Link>
@@ -183,7 +183,7 @@ function Header() {
 
           <button
             type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-forest/12 bg-ivory text-forest lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-surface text-primary lg:hidden"
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
             aria-label={menuOpen ? 'بستن منو' : 'باز کردن منو'}
@@ -208,7 +208,7 @@ function Header() {
                   <a
                     key={item.label}
                     href={item.to}
-                    className={`${plainLinkClass} px-3.5 py-2.5`}
+                    className={`${plainLinkClass} w-full justify-start px-3.5`}
                     onClick={() => setMenuOpen(false)}
                   >
                     {item.label}
@@ -220,7 +220,7 @@ function Header() {
                   <Link
                     key={item.label}
                     to={item.to}
-                    className={`${plainLinkClass} px-3.5 py-2.5`}
+                    className={`${plainLinkClass} w-full justify-start px-3.5`}
                     onClick={() => setMenuOpen(false)}
                   >
                     {item.label}
@@ -232,7 +232,7 @@ function Header() {
                   key={item.label}
                   to={item.to}
                   end={item.end}
-                  className={linkClass}
+                  className={(state) => `${linkClass(state)} w-full justify-start px-3.5`}
                   onClick={() => setMenuOpen(false)}
                 >
                   {item.label}
@@ -250,14 +250,14 @@ function Header() {
                 </p>
                 <Link
                   to="/profile"
-                  className={`${plainLinkClass} px-3.5 py-2.5`}
+                  className={`${plainLinkClass} w-full justify-start px-3.5`}
                   onClick={() => setMenuOpen(false)}
                 >
                   پروفایل
                 </Link>
                 <button
                   type="button"
-                  className="mt-1 rounded-full border border-accent/35 bg-ivory px-3 py-2.5 text-center text-sm font-semibold text-forest disabled:opacity-50"
+                  className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-accent/35 bg-ivory px-3 text-center text-sm font-semibold text-forest disabled:opacity-50"
                   onClick={handleLogout}
                   disabled={loggingOut}
                 >
@@ -267,7 +267,7 @@ function Header() {
             ) : (
               <Link
                 to="/login"
-                className="mt-1 rounded-full bg-forest px-3 py-2.5 text-center text-sm font-medium text-ivory"
+                className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-forest px-3 text-center text-sm font-medium text-ivory"
                 onClick={() => setMenuOpen(false)}
               >
                 ورود به حساب

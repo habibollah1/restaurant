@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../../context/CartContext'
+import Button, { buttonClassName } from '../ui/Button'
 import FoodMedia from './FoodMedia'
 
 function FoodCard({ food }) {
@@ -27,7 +28,7 @@ function FoodCard({ food }) {
   }
 
   return (
-    <article className="group flex h-full min-h-0 flex-col overflow-hidden rounded-[1.5rem] border border-forest/8 bg-ivory shadow-[0_8px_24px_rgba(36,53,43,0.05)]">
+    <article className="group flex h-full min-h-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card">
       <div className="relative">
         <FoodMedia
           src={food.image}
@@ -45,7 +46,7 @@ function FoodCard({ food }) {
 
         <button
           type="button"
-          className="absolute top-3 left-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-ivory/95 text-forest shadow-sm ring-1 ring-forest/10 transition-colors hover:bg-sage"
+          className="absolute top-3 left-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface text-primary shadow-card ring-1 ring-border hover:bg-secondary"
           aria-label={`علاقه‌مندی ${food.name}`}
         >
           <svg
@@ -86,18 +87,18 @@ function FoodCard({ food }) {
           <div className="grid grid-cols-[auto_1fr] gap-2">
             <Link
               to={`/foods/${food.id}`}
-              className="inline-flex min-h-10 items-center justify-center rounded-full px-3 text-xs font-medium text-muted transition-colors hover:bg-sage/60 hover:text-forest"
+              className={buttonClassName('ghost', 'px-3')}
             >
               جزئیات
             </Link>
-            <button
+            <Button
               type="button"
-              className="inline-flex min-h-10 w-full items-center justify-center rounded-full bg-forest px-3 text-xs font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
-              disabled={pending}
+              className="w-full"
+              loading={pending}
               onClick={handleAddToCart}
             >
-              {pending ? 'در حال افزودن…' : 'افزودن به سبد'}
-            </button>
+              افزودن به سبد
+            </Button>
           </div>
 
           {feedback ? (
@@ -105,8 +106,8 @@ function FoodCard({ food }) {
               role="status"
               className={
                 feedback.type === 'error'
-                  ? 'text-xs text-accent'
-                  : 'text-xs text-forest'
+                  ? 'text-xs text-error'
+                  : 'text-xs text-success'
               }
             >
               {feedback.text}

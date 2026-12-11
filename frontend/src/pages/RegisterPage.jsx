@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo'
+import Button from '../components/ui/Button'
 import heroFeast from '../assets/illustrations/hero-feast.svg'
 import { restaurantName } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
@@ -256,7 +257,7 @@ function RegisterPage() {
   const loginLinkState = carryAuthState(location.state)
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#1a3d2e] text-ink">
+    <div className="relative min-h-screen overflow-x-clip bg-primary text-text">
       <div
         dir="ltr"
         className="relative grid min-h-screen w-full lg:grid-cols-2"
@@ -320,7 +321,7 @@ function RegisterPage() {
         {/* Form — physical RIGHT */}
         <section
           dir="rtl"
-          className="relative order-1 flex flex-col justify-center bg-[#efe9dc] px-4 py-8 sm:px-8 lg:order-2 lg:px-12 lg:py-10"
+          className="relative order-1 flex flex-col justify-center bg-background px-4 py-8 sm:px-8 lg:order-2 lg:px-12 lg:py-10"
         >
           <div
             aria-hidden="true"
@@ -328,7 +329,7 @@ function RegisterPage() {
           />
 
           <div className="relative mx-auto w-full max-w-[26rem]">
-            <div className="rounded-[2rem] border border-forest/8 bg-[#f7f4ec] p-6 shadow-[0_20px_48px_rgba(20,40,30,0.14)] sm:p-8">
+            <div className="rounded-card border border-border bg-surface-elevated p-6 shadow-overlay sm:p-8">
               <header className="mb-6 space-y-2 text-center">
                 <div
                   aria-hidden="true"
@@ -463,13 +464,9 @@ function RegisterPage() {
                   </p>
                 ) : null}
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="mt-1 inline-flex w-full min-h-12 items-center justify-center rounded-xl bg-forest px-4 text-sm font-semibold text-ivory shadow-[0_10px_24px_rgba(31,77,58,0.28)] transition-opacity hover:opacity-95 disabled:opacity-60"
-                >
-                  {submitting ? 'در حال ثبت‌نام…' : 'ثبت‌نام'}
-                </button>
+                <Button type="submit" loading={submitting} className="mt-1 w-full">
+                  ثبت‌نام
+                </Button>
               </form>
 
               <p className="mt-5 text-center text-sm text-muted">
@@ -477,7 +474,7 @@ function RegisterPage() {
                 <Link
                   to="/login"
                   state={loginLinkState}
-                  className="font-semibold text-forest transition-colors hover:text-accent"
+                  className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
                 >
                   ورود به حساب
                 </Link>
@@ -492,7 +489,7 @@ function RegisterPage() {
 
 function RequiredMark() {
   return (
-    <span className="mr-0.5 text-sm font-bold text-red-600" aria-hidden="true">
+    <span className="mr-0.5 text-sm font-bold text-error" aria-hidden="true">
       *
     </span>
   )
@@ -533,7 +530,7 @@ function Field({
           disabled={disabled}
           maxLength={maxLength}
           className={[
-            'min-h-11 w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-forest/30 focus:bg-ivory disabled:opacity-60',
+            'min-h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:border-error disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text',
             icon ? 'pr-10' : '',
           ].join(' ')}
           placeholder={placeholder}
@@ -551,7 +548,7 @@ function Field({
         ) : null}
       </div>
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-red-700" role="alert">
+        <p id={`${id}-error`} className="text-sm text-error" role="alert">
           {error}
         </p>
       ) : null}
@@ -587,7 +584,7 @@ function PasswordField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
-          className="min-h-11 w-full rounded-lg border border-forest/10 bg-[#eceae4] py-2 pl-11 pr-10 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-forest/30 focus:bg-ivory disabled:opacity-60"
+          className="min-h-11 w-full rounded-control border border-border-strong bg-surface py-2 pr-10 pl-12 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:border-error disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text"
           placeholder={placeholder}
           aria-invalid={Boolean(error)}
           aria-required={required || undefined}
@@ -601,7 +598,7 @@ function PasswordField({
         </span>
         <button
           type="button"
-          className="absolute inset-y-0 left-1 my-auto inline-flex h-9 w-9 items-center justify-center rounded-md text-muted transition-colors hover:bg-sage/40 hover:text-forest"
+          className="absolute inset-y-0 left-1 my-auto inline-flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-secondary hover:text-primary"
           onClick={onToggleShow}
           aria-label={show ? `مخفی کردن ${label}` : `نمایش ${label}`}
           disabled={disabled}
@@ -610,7 +607,7 @@ function PasswordField({
         </button>
       </div>
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-red-700" role="alert">
+        <p id={`${id}-error`} className="text-sm text-error" role="alert">
           {error}
         </p>
       ) : null}

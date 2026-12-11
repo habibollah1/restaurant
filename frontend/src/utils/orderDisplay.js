@@ -7,15 +7,15 @@ export const ORDER_STATUS_CANCELED = 'C'
 const STATUS_META = {
   [ORDER_STATUS_UNPAID]: {
     label: 'پرداخت‌نشده',
-    className: 'bg-accent/20 text-ink',
+    className: 'bg-warning-surface text-warning',
   },
   [ORDER_STATUS_PAID]: {
     label: 'پرداخت‌شده',
-    className: 'bg-forest/15 text-forest',
+    className: 'bg-success-surface text-success',
   },
   [ORDER_STATUS_CANCELED]: {
     label: 'لغوشده',
-    className: 'bg-muted/20 text-muted',
+    className: 'bg-error-surface text-error',
   },
 }
 
@@ -23,7 +23,7 @@ export function getOrderStatusMeta(status) {
   return (
     STATUS_META[status] ?? {
       label: status ? String(status) : 'نامشخص',
-      className: 'bg-sage/60 text-muted',
+      className: 'bg-secondary text-text',
     }
   )
 }

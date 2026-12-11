@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
+import FormField from '../components/ui/FormField'
+import Input from '../components/ui/Input'
 import heroFeast from '../assets/illustrations/hero-feast.svg'
 import { benefits, restaurantName, restaurantSlogan } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
@@ -181,14 +185,14 @@ function LoginPage() {
               <p className="truncate text-lg font-extrabold tracking-tight text-ivory">
                 {restaurantName}
               </p>
-              <p className="truncate text-xs font-medium text-accent">
+              <p className="truncate text-xs font-medium text-sage">
                 {restaurantSlogan}
               </p>
             </div>
           </div>
 
           <div className="relative z-10 mt-10 max-w-md space-y-4 lg:mt-0 lg:mb-16">
-            <h1 className="text-3xl font-extrabold leading-snug sm:text-4xl">
+            <h1 className="text-h1-sm font-extrabold leading-snug sm:text-h1">
               به{' '}
               <span className="text-accent">رستوران پارسیان</span>{' '}
               خوش آمدید
@@ -228,7 +232,7 @@ function LoginPage() {
           className="relative order-1 flex flex-col justify-center bg-cream px-4 py-10 sm:px-8 lg:order-2 lg:px-12 lg:py-12"
         >
           <div className="mx-auto w-full max-w-md">
-            <div className="rounded-[1.75rem] border border-forest/8 bg-ivory p-6 shadow-[0_18px_40px_rgba(36,53,43,0.08)] sm:p-8">
+            <div className="rounded-card border border-border bg-surface-elevated p-6 shadow-overlay sm:p-8">
               <header className="mb-6 space-y-2 text-right">
                 <h2 className="text-2xl font-extrabold text-forest">
                   ورود به حساب کاربری
@@ -239,134 +243,94 @@ function LoginPage() {
               </header>
 
               {signupSuccess ? (
-                <p
-                  role="status"
-                  className="mb-4 rounded-2xl border border-forest/15 bg-sage/40 px-4 py-3 text-sm text-forest"
-                >
+                <Alert tone="success" className="mb-4">
                   ثبت‌نام با موفقیت انجام شد. اکنون می‌توانید وارد شوید.
-                </p>
+                </Alert>
               ) : null}
 
               <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="login-username"
-                    className="block text-sm font-medium text-ink"
-                  >
-                    نام کاربری
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="login-username"
-                      name="username"
-                      type="text"
-                      autoComplete="username"
-                      value={username}
-                      onChange={(event) => {
-                        setUsername(event.target.value)
-                        if (fieldErrors.username) {
-                          setFieldErrors((prev) => ({ ...prev, username: undefined }))
-                        }
-                      }}
-                      disabled={submitting}
-                      className="min-h-12 w-full rounded-2xl border border-forest/12 bg-cream/80 px-4 pr-11 text-sm text-ink outline-none transition-colors placeholder:text-muted/80 focus:border-forest/35 disabled:opacity-60"
-                      placeholder="نام کاربری"
-                      aria-invalid={Boolean(fieldErrors.username)}
-                      aria-describedby={
-                        fieldErrors.username ? 'login-username-error' : undefined
-                      }
-                    />
-                    <span
-                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted"
-                      aria-hidden="true"
-                    >
-                      <UserIcon />
-                    </span>
-                  </div>
-                  {fieldErrors.username ? (
-                    <p
-                      id="login-username-error"
-                      className="text-xs text-accent"
-                      role="alert"
-                    >
-                      {fieldErrors.username}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-sm font-medium text-ink"
-                  >
-                    رمز عبور
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="login-password"
-                      name="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value)
-                        if (fieldErrors.password) {
-                          setFieldErrors((prev) => ({ ...prev, password: undefined }))
-                        }
-                      }}
-                      disabled={submitting}
-                      className="min-h-12 w-full rounded-2xl border border-forest/12 bg-cream/80 py-2 pl-12 pr-11 text-sm text-ink outline-none transition-colors placeholder:text-muted/80 focus:border-forest/35 disabled:opacity-60"
-                      placeholder="رمز عبور"
-                      aria-invalid={Boolean(fieldErrors.password)}
-                      aria-describedby={
-                        fieldErrors.password ? 'login-password-error' : undefined
-                      }
-                    />
-                    <span
-                      className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted"
-                      aria-hidden="true"
-                    >
-                      <LockIcon />
-                    </span>
-                    <button
-                      type="button"
-                      className="absolute inset-y-0 left-1.5 my-auto inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-sage/50 hover:text-forest"
-                      onClick={() => setShowPassword((value) => !value)}
-                      aria-label={
-                        showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'
-                      }
-                      disabled={submitting}
-                    >
-                      {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-                    </button>
-                  </div>
-                  {fieldErrors.password ? (
-                    <p
-                      id="login-password-error"
-                      className="text-xs text-accent"
-                      role="alert"
-                    >
-                      {fieldErrors.password}
-                    </p>
-                  ) : null}
-                </div>
-
-                {formError ? (
-                  <p
-                    role="alert"
-                    className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
-                  >
-                    {formError}
-                  </p>
-                ) : null}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex w-full min-h-12 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory shadow-[0_8px_20px_rgba(31,77,58,0.22)] ring-1 ring-accent/35 transition-opacity hover:opacity-95 disabled:opacity-60"
+                <FormField
+                  id="login-username"
+                  label="نام کاربری"
+                  error={fieldErrors.username}
                 >
-                  {submitting ? 'در حال ورود…' : 'ورود به حساب'}
-                </button>
+                  {(field) => (
+                    <div className="relative">
+                      <Input
+                        {...field}
+                        name="username"
+                        type="text"
+                        autoComplete="username"
+                        value={username}
+                        onChange={(event) => {
+                          setUsername(event.target.value)
+                          if (fieldErrors.username) {
+                            setFieldErrors((prev) => ({ ...prev, username: undefined }))
+                          }
+                        }}
+                        disabled={submitting}
+                        className="pr-11"
+                        placeholder="نام کاربری"
+                      />
+                      <span
+                        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-text-muted"
+                        aria-hidden="true"
+                      >
+                        <UserIcon />
+                      </span>
+                    </div>
+                  )}
+                </FormField>
+
+                <FormField
+                  id="login-password"
+                  label="رمز عبور"
+                  error={fieldErrors.password}
+                >
+                  {(field) => (
+                    <div className="relative">
+                      <Input
+                        {...field}
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(event) => {
+                          setPassword(event.target.value)
+                          if (fieldErrors.password) {
+                            setFieldErrors((prev) => ({ ...prev, password: undefined }))
+                          }
+                        }}
+                        disabled={submitting}
+                        className="py-2 pr-11 pl-12"
+                        placeholder="رمز عبور"
+                      />
+                      <span
+                        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-text-muted"
+                        aria-hidden="true"
+                      >
+                        <LockIcon />
+                      </span>
+                      <button
+                        type="button"
+                        className="absolute inset-y-0 left-1 my-auto inline-flex size-11 items-center justify-center rounded-full text-text-muted hover:bg-secondary hover:text-primary"
+                        onClick={() => setShowPassword((value) => !value)}
+                        aria-label={
+                          showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'
+                        }
+                        disabled={submitting}
+                      >
+                        {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                      </button>
+                    </div>
+                  )}
+                </FormField>
+
+                {formError ? <Alert tone="error">{formError}</Alert> : null}
+
+                <Button type="submit" loading={submitting} className="w-full">
+                  ورود به حساب
+                </Button>
               </form>
 
               <div className="my-6 flex items-center gap-3 text-xs text-muted">
@@ -380,7 +344,7 @@ function LoginPage() {
                 <Link
                   to="/register"
                   state={carryAuthState(location.state)}
-                  className="font-semibold text-accent transition-colors hover:text-forest"
+                  className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
                 >
                   ثبت‌نام کنید
                 </Link>

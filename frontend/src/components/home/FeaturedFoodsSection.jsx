@@ -11,7 +11,7 @@ function FeaturedFoodsSection({
     <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
       <div className="mb-6 flex flex-col gap-2 md:mb-8 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-sm font-medium text-accent">منتخب پارسیان</p>
+          <p className="text-sm font-medium text-primary">منتخب پارسیان</p>
           <h2 className="mt-1 text-2xl font-extrabold text-ink md:text-3xl">
             محبوب‌ترین غذاها
           </h2>

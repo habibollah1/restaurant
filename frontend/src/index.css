@@ -1,14 +1,64 @@
 @import "tailwindcss";
 
 @theme {
+  --color-primary: #1f4d3a;
+  --color-primary-hover: #173c2d;
+  --color-primary-active: #123024;
+  --color-secondary: #dde8d8;
+  --color-background: #f7f3e8;
+  --color-surface: #fffefa;
+  --color-surface-elevated: #fbf7ee;
+  --color-text: #24352b;
+  --color-text-muted: #4e5c4d;
+  --color-border: #e4ddd0;
+  --color-border-strong: #8a8174;
+  --color-accent: #d99a45;
+  --color-success: #0f6a3e;
+  --color-success-surface: #e5f6ea;
+  --color-warning: #6b4500;
+  --color-warning-surface: #fff4d6;
+  --color-error: #8e3a32;
+  --color-error-surface: #f8ebe8;
+  --color-disabled: #e6e1d8;
+  --color-disabled-text: #5c564e;
+
+  /* Aliases kept until every class has moved to the semantic names. */
   --color-cream: #f7f3e8;
   --color-forest: #1f4d3a;
   --color-sage: #dde8d8;
   --color-ivory: #fffefa;
   --color-ink: #24352b;
-  --color-muted: #6b7c6a;
-  --color-accent: #d99a45;
+  --color-muted: #4e5c4d;
+
   --font-sans: "Vazirmatn", "Segoe UI", Tahoma, system-ui, sans-serif;
+
+  --text-display-sm: 2rem;
+  --text-display-sm--line-height: 1.2;
+  --text-display-sm--font-weight: 800;
+  --text-display: 3rem;
+  --text-display--line-height: 1.2;
+  --text-display--font-weight: 800;
+  --text-h1-sm: 1.75rem;
+  --text-h1-sm--line-height: 1.25;
+  --text-h1-sm--font-weight: 800;
+  --text-h1: 2.25rem;
+  --text-h1--line-height: 1.25;
+  --text-h1--font-weight: 800;
+  --text-h2: 1.75rem;
+  --text-h2--line-height: 1.3;
+  --text-h2--font-weight: 700;
+  --text-h3: 1.375rem;
+  --text-h3--line-height: 1.4;
+  --text-h3--font-weight: 700;
+  --text-h4: 1.125rem;
+  --text-h4--line-height: 1.4;
+  --text-h4--font-weight: 600;
+
+  --radius-control: 0.75rem;
+  --radius-card: 1.5rem;
+
+  --shadow-card: 0 8px 24px rgb(36 53 43 / 0.06);
+  --shadow-overlay: 0 18px 50px rgb(36 53 43 / 0.12);
 }
 
 html {
@@ -18,24 +68,36 @@ html {
 
 body {
   margin: 0;
-  min-width: 320px;
   overflow-x: hidden;
-  background-color: #f7f3e8;
-  color: #24352b;
+  background-color: var(--color-background);
+  color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.75;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 #root {
   min-height: 100vh;
-  background-color: #f7f3e8;
+  background-color: var(--color-background);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Forest matches the global primary outline, so footer controls need a light ring. */
+footer :focus-visible {
+  outline: 2px solid var(--color-ivory);
+  outline-offset: 2px;
 }
 
 /* Soft horizontal scroll without page-level overflow */
 .category-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #dde8d8 transparent;
+  scrollbar-color: var(--color-secondary) transparent;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -44,7 +106,7 @@ body {
 }
 
 .category-scroll::-webkit-scrollbar-thumb {
-  background: #dde8d8;
+  background: var(--color-secondary);
   border-radius: 999px;
 }
 

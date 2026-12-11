@@ -1,21 +1,47 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import test from 'node:test'
 
-const source = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'CheckoutPage.jsx'),
-  'utf8',
-)
+import { loadJsx } from '../test/loadJsx.js'
 
-test('checkout session subject is available for the initial customer state', () => {
-  const sessionHook = source.indexOf(
-    'const { isAuthenticated, subject } = useAuthSession()',
+const store = new Map()
+const storage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => store.set(key, String(value)),
+  removeItem: (key) => store.delete(key),
+}
+
+globalThis.localStorage = storage
+globalThis.window = {
+  localStorage: storage,
+  addEventListener() {},
+  removeEventListener() {},
+  dispatchEvent() {
+    return true
+  },
+  setTimeout,
+  clearTimeout,
+}
+
+const { default: CheckoutPage } = await loadJsx('/src/pages/CheckoutPage.jsx')
+const { AuthSessionProvider } = await loadJsx('/src/context/AuthSessionContext.jsx')
+const { CartProvider } = await loadJsx('/src/context/CartContext.jsx')
+
+test('checkout renders for a signed-out visitor without a subject error', () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(
+        AuthSessionProvider,
+        null,
+        createElement(CartProvider, null, createElement(CheckoutPage)),
+      ),
+    ),
   )
-  const subjectState = source.indexOf('useState(subject)')
 
-  assert.notEqual(sessionHook, -1)
-  assert.notEqual(subjectState, -1)
-  assert.ok(sessionHook < subjectState)
+  assert.equal(html.includes('Cannot access'), false)
+  assert.equal(typeof html, 'string')
 })

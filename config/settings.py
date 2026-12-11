@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -227,6 +228,8 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 # Empty / unset DJANGO_CORS_ALLOWED_ORIGINS means no external origins.
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = False
+# Keep the library defaults and allow the guest-cart header used by the frontend.
+CORS_ALLOW_HEADERS = (*default_headers, "x-cart-token")
 
 # Application definition
 

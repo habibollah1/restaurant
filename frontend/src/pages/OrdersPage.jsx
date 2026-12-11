@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import MenuPagination from '../components/menu/MenuPagination'
 import SectionState from '../components/home/SectionState'
+import { buttonClassName } from '../components/ui/Button'
+import PageHeader from '../components/ui/PageHeader'
 import { ApiError } from '../services/api'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { listOrders, listOrdersByUrl } from '../services/orders'
@@ -101,15 +103,12 @@ function OrdersPage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-        <div className="mb-6 space-y-1">
-          <p className="text-sm font-medium text-accent">حساب کاربری</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">
-            سفارش‌های من
-          </h1>
-          <p className="text-sm text-muted">
-            فهرست سفارش‌های ثبت‌شده و وضعیت پرداخت آن‌ها.
-          </p>
-        </div>
+        <PageHeader
+          className="mb-6"
+          eyebrow="حساب کاربری"
+          title="سفارش‌های من"
+          description="فهرست سفارش‌های ثبت‌شده و وضعیت پرداخت آن‌ها."
+        />
 
         {visibleStatus === 'loading' || visibleStatus === 'error' ? (
           <SectionState
@@ -123,15 +122,12 @@ function OrdersPage() {
         ) : null}
 
         {visibleStatus === 'empty' ? (
-          <div className="rounded-[1.5rem] border border-forest/8 bg-ivory px-5 py-10 text-center">
+          <div className="rounded-card border border-border bg-surface px-5 py-10 text-center shadow-card">
             <p className="text-base font-bold text-ink">هنوز سفارشی ندارید</p>
             <p className="mt-2 text-sm leading-7 text-muted">
               پس از ثبت سفارش از سبد خرید، سفارش‌ها اینجا نمایش داده می‌شوند.
             </p>
-            <Link
-              to="/menu"
-              className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
-            >
+            <Link to="/menu" className={buttonClassName('primary', 'mt-5')}>
               مشاهده منو
             </Link>
           </div>
@@ -157,7 +153,7 @@ function OrdersPage() {
                               سفارش #{order.id}
                             </h2>
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${statusMeta.className}`}
+                              className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${statusMeta.className}`}
                             >
                               {statusMeta.label}
                             </span>

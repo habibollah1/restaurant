@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { buttonClassName } from '../components/ui/Button'
 import BenefitsSection from '../components/home/BenefitsSection'
 import {
   heroSlides,
@@ -25,8 +26,8 @@ function AboutPage() {
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:py-14 md:grid-cols-2 md:gap-12 md:px-6 md:py-20">
           <div className="order-2 space-y-5 md:order-1 md:space-y-6">
-            <p className="text-sm font-semibold text-accent">{restaurantSlogan}</p>
-            <h1 className="max-w-xl text-4xl font-extrabold leading-[1.15] text-forest sm:text-5xl lg:text-[3.25rem]">
+            <p className="text-sm font-semibold text-primary">{restaurantSlogan}</p>
+            <h1 className="max-w-xl text-display-sm text-primary sm:text-display">
               {restaurantName}
             </h1>
             <p className="max-w-xl text-lg font-semibold leading-8 text-ink sm:text-xl">
@@ -50,7 +51,7 @@ function AboutPage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pt-8 md:px-6 md:pt-10">
-        <p className="text-sm font-medium text-accent">آنچه در پارسیان می‌بینید</p>
+        <p className="text-sm font-medium text-primary">آنچه در پارسیان می‌بینید</p>
         <h2 className="mt-1 text-xl font-extrabold text-ink md:text-2xl">
           ارزش‌های رستوران
         </h2>
@@ -58,24 +59,21 @@ function AboutPage() {
       <BenefitsSection />
 
       <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-4 md:grid-cols-2 md:px-6">
-        <div className="rounded-[1.5rem] border border-forest/8 bg-ivory p-5 sm:p-6">
-          <p className="text-sm font-medium text-accent">منو</p>
+        <div className="rounded-card border border-border bg-surface p-5 shadow-card sm:p-6">
+          <p className="text-sm font-medium text-primary">منو</p>
           <h2 className="mt-1 text-xl font-extrabold text-ink md:text-2xl">
             مشاهده غذاها
           </h2>
           <p className="mt-3 text-sm leading-7 text-muted">
             طعم اصیل ایرانی، فضای روشن و سفارش آنلاین برای هر وعده.
           </p>
-          <Link
-            to="/menu"
-            className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-6 py-3 text-sm font-semibold text-ivory shadow-[0_8px_20px_rgba(31,77,58,0.18)] transition-opacity hover:opacity-90"
-          >
+          <Link to="/menu" className={buttonClassName('primary', 'mt-5')}>
             مشاهده منو
           </Link>
         </div>
 
-        <div className="rounded-[1.5rem] border border-forest/8 bg-ivory p-5 sm:p-6">
-          <p className="text-sm font-medium text-accent">ارتباط</p>
+        <div className="rounded-card border border-border bg-surface p-5 shadow-card sm:p-6">
+          <p className="text-sm font-medium text-primary">ارتباط</p>
           <h2 className="mt-1 text-xl font-extrabold text-ink md:text-2xl">
             ارتباط با ما
           </h2>
@@ -84,7 +82,7 @@ function AboutPage() {
           </p>
           <a
             href="/#contact"
-            className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full border border-forest/15 bg-cream px-5 py-3 text-sm font-medium text-forest transition-colors hover:bg-sage/50"
+            className={buttonClassName('outline', 'mt-5')}
           >
             رفتن به تماس
           </a>

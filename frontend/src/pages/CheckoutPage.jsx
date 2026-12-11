@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import FoodMedia from '../components/home/FoodMedia'
 import SectionState from '../components/home/SectionState'
+import Alert from '../components/ui/Alert'
+import Button, { buttonClassName } from '../components/ui/Button'
+import PageHeader from '../components/ui/PageHeader'
 import { useCart } from '../context/CartContext'
 import { ApiError } from '../services/api'
 import { getMyCustomer } from '../services/customers'
@@ -154,15 +157,12 @@ function CheckoutPage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-        <div className="mb-6 space-y-1">
-          <p className="text-sm font-medium text-accent">تکمیل خرید</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">
-            ثبت سفارش
-          </h1>
-          <p className="text-sm text-muted">
-            خلاصه سبد و آدرس تحویل را بررسی کنید، سپس سفارش را ثبت نمایید.
-          </p>
-        </div>
+        <PageHeader
+          className="mb-6"
+          eyebrow="تکمیل خرید"
+          title="ثبت سفارش"
+          description="خلاصه سبد و آدرس تحویل را بررسی کنید، سپس سفارش را ثبت نمایید."
+        />
 
         {cartStatus === 'loading' || cartStatus === 'error' ? (
           <SectionState
@@ -173,22 +173,16 @@ function CheckoutPage() {
         ) : null}
 
         {cartReady && isEmpty ? (
-          <div className="rounded-[1.5rem] border border-forest/8 bg-ivory px-5 py-10 text-center">
+          <div className="rounded-card border border-border bg-surface px-5 py-10 text-center shadow-card">
             <p className="text-base font-bold text-ink">سبد خرید خالی است</p>
             <p className="mt-2 text-sm leading-7 text-muted">
               برای ثبت سفارش ابتدا از منو غذایی به سبد اضافه کنید.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                to="/menu"
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
-              >
+              <Link to="/menu" className={buttonClassName('primary')}>
                 مشاهده منو
               </Link>
-              <Link
-                to="/cart"
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-5 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
-              >
+              <Link to="/cart" className={buttonClassName('outline')}>
                 بازگشت به سبد
               </Link>
             </div>
@@ -198,7 +192,7 @@ function CheckoutPage() {
         {cartReady && !isEmpty ? (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
             <div className="space-y-4">
-              <section className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-5">
+              <section className="space-y-3 rounded-card border border-border bg-surface p-4 sm:p-5">
                 <h2 className="text-lg font-extrabold text-ink">اقلام سفارش</h2>
                 <ul className="space-y-3">
                   {items.map((item) => {
@@ -235,7 +229,7 @@ function CheckoutPage() {
                 </ul>
               </section>
 
-              <section className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-5">
+              <section className="space-y-3 rounded-card border border-border bg-surface p-4 sm:p-5">
                 <h2 className="text-lg font-extrabold text-ink">آدرس تحویل</h2>
                 {viewCustomerStatus === 'loading' || viewCustomerStatus === 'error' ? (
                   <SectionState
@@ -259,7 +253,7 @@ function CheckoutPage() {
               </section>
             </div>
 
-            <aside className="space-y-4 rounded-[1.5rem] border border-forest/8 bg-ivory p-5 shadow-[0_8px_24px_rgba(36,53,43,0.05)]">
+            <aside className="space-y-4 rounded-card border border-border bg-surface p-5 shadow-card">
               <h2 className="text-lg font-extrabold text-ink">خلاصه پرداخت</h2>
 
               <dl className="space-y-3 text-sm">
@@ -291,29 +285,23 @@ function CheckoutPage() {
                 </div>
               </dl>
 
-              {submitError ? (
-                <p
-                  role="alert"
-                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
-                >
-                  {submitError}
-                </p>
-              ) : null}
+              {submitError ? <Alert tone="error">{submitError}</Alert> : null}
 
               {createdOrder ? (
-                <p className="rounded-2xl border border-forest/12 bg-cream px-4 py-3 text-sm text-forest" role="status">
+                <Alert tone="success">
                   سفارش #{createdOrder.id} ثبت شد. در حال انتقال…
-                </p>
+                </Alert>
               ) : null}
 
-              <button
+              <Button
                 type="button"
-                className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="w-full"
                 disabled={!canSubmit}
+                loading={submitting}
                 onClick={handlePlaceOrder}
               >
-                {submitting ? 'در حال ثبت سفارش…' : 'ثبت سفارش'}
-              </button>
+                ثبت سفارش
+              </Button>
 
               {!viewCustomer?.address && viewCustomerStatus === 'ready' ? (
                 <p className="text-xs text-muted">
@@ -323,7 +311,7 @@ function CheckoutPage() {
 
               <Link
                 to="/cart"
-                className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-4 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+                className={buttonClassName('outline', 'w-full')}
               >
                 بازگشت به سبد خرید
               </Link>

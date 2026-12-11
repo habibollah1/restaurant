@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import Button from '../ui/Button'
 import { useAuthSession } from '../../context/AuthSessionContext'
 import { ApiError } from '../../services/api'
 import {
@@ -204,24 +205,21 @@ function CommentThread({
               setDraft(event.target.value)
               setFieldError('')
             }}
-            className="w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 py-2.5 text-sm text-ink outline-none focus:border-forest/30 focus:bg-ivory disabled:opacity-60"
+            className="min-h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 py-2.5 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:border-error disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text"
             aria-label="ویرایش نظر"
           />
           {fieldError ? (
-            <p className="text-xs text-red-700" role="alert">
+            <p className="text-sm text-error" role="alert">
               {fieldError}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex min-h-10 items-center justify-center rounded-full bg-forest px-4 text-xs font-semibold text-ivory disabled:opacity-60"
-            >
-              {saving ? 'در حال ذخیره…' : 'ذخیره'}
-            </button>
-            <button
+            <Button type="submit" loading={saving}>
+              ذخیره
+            </Button>
+            <Button
               type="button"
+              variant="outline"
               disabled={saving}
               onClick={() => {
                 setEditing(false)
@@ -229,10 +227,9 @@ function CommentThread({
                 setFieldError('')
                 setActionError('')
               }}
-              className="inline-flex min-h-10 items-center justify-center rounded-full border border-forest/12 px-4 text-xs font-semibold text-forest disabled:opacity-60"
             >
               انصراف
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
@@ -241,14 +238,15 @@ function CommentThread({
         </p>
       )}
       {canManage && actionError ? (
-        <p className="mt-2 text-xs text-red-700" role="alert">
+        <p className="mt-2 text-sm text-error" role="alert">
           {actionError}
         </p>
       ) : null}
       {canManage && !editorOpen ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
             disabled={saving}
             onClick={() => {
               setDraft(comment.body)
@@ -256,18 +254,12 @@ function CommentThread({
               setActionError('')
               setEditing(true)
             }}
-            className="inline-flex min-h-10 items-center justify-center rounded-full border border-forest/12 bg-ivory px-4 text-xs font-semibold text-forest disabled:opacity-60"
           >
             ویرایش
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleDelete}
-            className="inline-flex min-h-10 items-center justify-center rounded-full border border-accent/35 px-4 text-xs font-semibold text-forest disabled:opacity-60"
-          >
-            {saving ? 'در حال حذف…' : 'حذف'}
-          </button>
+          </Button>
+          <Button type="button" variant="danger" loading={saving} onClick={handleDelete}>
+            حذف
+          </Button>
         </div>
       ) : null}
       {comment.replies.length > 0 ? (
@@ -417,33 +409,29 @@ function FoodCommentComposer({ foodId }) {
           setFieldError('')
           setSuccessMessage('')
         }}
-        className="w-full rounded-lg border border-forest/10 bg-[#eceae4] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/75 focus:border-forest/30 focus:bg-ivory disabled:opacity-60"
+        className="min-h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-invalid:border-error disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-text"
         placeholder="نظر خود را بنویسید"
         aria-invalid={Boolean(fieldError)}
         aria-describedby={fieldError ? 'food-comment-body-error' : undefined}
       />
       {fieldError ? (
-        <p id="food-comment-body-error" className="text-xs text-red-700" role="alert">
+        <p id="food-comment-body-error" className="text-sm text-error" role="alert">
           {fieldError}
         </p>
       ) : null}
       {formError ? (
-        <p role="alert" className="rounded-xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest">
+        <p role="alert" className="rounded-card border border-error/40 bg-error-surface px-4 py-3 text-sm text-error">
           {formError}
         </p>
       ) : null}
       {successMessage ? (
-        <p role="status" className="rounded-xl border border-forest/10 bg-sage/40 px-4 py-3 text-sm text-forest">
+        <p role="status" className="rounded-card border border-success/30 bg-success-surface px-4 py-3 text-sm text-success">
           {successMessage}
         </p>
       ) : null}
-      <button
-        type="submit"
-        disabled={saving}
-        className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-60"
-      >
-        {saving ? 'در حال ثبت…' : 'ثبت نظر'}
-      </button>
+      <Button type="submit" loading={saving}>
+        ثبت نظر
+      </Button>
     </form>
   )
 }
@@ -483,7 +471,7 @@ function FoodComments({
   return (
     <section className="space-y-4" aria-labelledby="food-comments-title">
       <div>
-        <p className="text-sm font-medium text-accent">نظر مشتریان</p>
+        <p className="text-sm font-medium text-primary">نظر مشتریان</p>
         <h2
           id="food-comments-title"
           className="mt-1 text-xl font-extrabold text-ink md:text-2xl"

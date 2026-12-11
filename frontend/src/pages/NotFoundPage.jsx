@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import PagePlaceholder from '../components/PagePlaceholder'
+import { buttonClassName } from '../components/ui/Button'
 
 function NotFoundPage() {
   return (
@@ -7,11 +8,9 @@ function NotFoundPage() {
       title="صفحه پیدا نشد"
       description="مسیر درخواستی تعریف نشده است."
     >
-      <p className="text-sm">
-        <Link className="text-emerald-700 underline" to="/">
-          بازگشت به خانه
-        </Link>
-      </p>
+      <Link className={buttonClassName('primary')} to="/">
+        بازگشت به خانه
+      </Link>
     </PagePlaceholder>
   )
 }

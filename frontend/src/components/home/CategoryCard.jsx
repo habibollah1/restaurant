@@ -74,7 +74,7 @@ function CategoryCard({ category, active, onSelect }) {
       type="button"
       onClick={() => onSelect?.(category.id)}
       className={[
-        'flex min-w-[6.75rem] shrink-0 flex-col items-center gap-2 rounded-2xl border px-3 py-3 transition-all',
+        'flex min-h-11 min-w-[6.75rem] shrink-0 flex-col items-center gap-2 rounded-2xl border px-3 py-3 transition-all',
         active
           ? 'border-forest bg-forest text-ivory shadow-[0_8px_18px_rgba(31,77,58,0.18)]'
           : 'border-forest/10 bg-ivory text-forest shadow-[0_4px_14px_rgba(36,53,43,0.04)] hover:-translate-y-0.5 hover:border-forest/20',
@@ -82,7 +82,7 @@ function CategoryCard({ category, active, onSelect }) {
     >
       <span
         className={[
-          'inline-flex h-10 w-10 items-center justify-center rounded-full',
+          'inline-flex h-11 w-11 items-center justify-center rounded-full',
           active ? 'bg-ivory/15 text-accent' : 'bg-sage/80 text-forest',
         ].join(' ')}
       >

@@ -4,6 +4,7 @@ import FoodComments from '../components/food/FoodComments'
 import FoodCard from '../components/home/FoodCard'
 import FoodMedia from '../components/home/FoodMedia'
 import SectionState from '../components/home/SectionState'
+import Button, { buttonClassName } from '../components/ui/Button'
 import { useCart } from '../context/CartContext'
 import { ApiError } from '../services/api'
 import { listFoodComments } from '../services/comments'
@@ -148,7 +149,7 @@ function FoodDetailPage() {
       <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
         <Link
           to="/menu"
-          className="mb-6 inline-flex text-sm font-medium text-forest transition-colors hover:text-accent"
+          className="mb-6 inline-flex min-h-11 items-center text-sm font-medium text-primary"
         >
           بازگشت به منو
         </Link>
@@ -162,10 +163,7 @@ function FoodDetailPage() {
             <p className="mt-2 text-sm leading-7 text-muted">
               {errorMessage || 'این غذا در منو وجود ندارد یا حذف شده است.'}
             </p>
-            <Link
-              to="/menu"
-              className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
-            >
+            <Link to="/menu" className={buttonClassName('primary', 'mt-5')}>
               بازگشت به منو
             </Link>
           </div>
@@ -189,7 +187,7 @@ function FoodDetailPage() {
 
                   <div className="space-y-4">
                     {food.categoryName ? (
-                      <p className="text-sm font-medium text-accent">
+                      <p className="text-sm font-medium text-primary">
                         {food.categoryName}
                       </p>
                     ) : null}
@@ -246,14 +244,14 @@ function FoodDetailPage() {
                         </button>
                       </div>
 
-                      <button
+                      <Button
                         type="button"
-                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none"
-                        disabled={adding}
+                        className="flex-1 sm:flex-none"
+                        loading={adding}
                         onClick={handleAddToCart}
                       >
-                        {adding ? 'در حال افزودن…' : 'افزودن به سبد'}
-                      </button>
+                        افزودن به سبد
+                      </Button>
                     </div>
 
                     {cartFeedback ? (
@@ -261,8 +259,8 @@ function FoodDetailPage() {
                         role="status"
                         className={
                           cartFeedback.type === 'error'
-                            ? 'text-sm text-accent'
-                            : 'text-sm text-forest'
+                            ? 'text-sm text-error'
+                            : 'text-sm text-success'
                         }
                       >
                         {cartFeedback.text}
@@ -273,7 +271,7 @@ function FoodDetailPage() {
 
                 <section className="space-y-4">
                   <div>
-                    <p className="text-sm font-medium text-accent">پیشنهاد پارسیان</p>
+                    <p className="text-sm font-medium text-primary">پیشنهاد پارسیان</p>
                     <h2 className="mt-1 text-xl font-extrabold text-ink md:text-2xl">
                       غذاهای مرتبط
                     </h2>

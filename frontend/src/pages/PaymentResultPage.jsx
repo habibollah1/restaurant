@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
+import PageHeader from '../components/ui/PageHeader'
+import Button, { buttonClassName } from '../components/ui/Button'
+import Card from '../components/ui/Card'
 import { ApiError } from '../services/api'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { getPaymentStatus } from '../services/payments'
@@ -84,11 +87,15 @@ function paymentStatusCopy(paymentStatus) {
 const FINALIZATION_PENDING_NOTICE =
   'تأیید پرداخت از درگاه دریافت شد، اما ثبت نهایی آن موقتاً با مشکل مواجه شد. لطفاً وضعیت پرداخت را دوباره بررسی کنید.'
 
+export function shouldShowFinalizationNotice(notice, paymentStatus) {
+  return notice === 'finalization_pending' && paymentStatus === 'pending'
+}
+
 function toneClasses(tone) {
-  if (tone === 'success') return 'border-forest/20 bg-sage/40'
-  if (tone === 'pending' || tone === 'warning') return 'border-accent/30 bg-accent/10'
-  if (tone === 'error') return 'border-accent/40 bg-cream'
-  return 'border-forest/8 bg-ivory'
+  if (tone === 'success') return 'border-success/30 bg-success-surface text-success'
+  if (tone === 'pending' || tone === 'warning') return 'border-warning/40 bg-warning-surface text-warning'
+  if (tone === 'error') return 'border-error/40 bg-error-surface text-error'
+  return 'border-border bg-surface text-text'
 }
 
 function PaymentResultPage() {
@@ -98,8 +105,6 @@ function PaymentResultPage() {
 
   const orderId = parseOrderId(searchParams.get('order_id'))
   const resultHint = searchParams.get('result')
-  const finalizationNotice =
-    searchParams.get('notice') === 'finalization_pending'
   const returnFrom = `${location.pathname}${location.search}`
 
   const [snapshot, setSnapshot] = useState(null)
@@ -206,15 +211,12 @@ function PaymentResultPage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-10">
-        <div className="mb-6 space-y-1">
-          <p className="text-sm font-medium text-accent">پرداخت</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">
-            نتیجه پرداخت
-          </h1>
-          <p className="text-sm text-muted">
-            وضعیت نهایی فقط پس از دریافت پاسخ سرور نمایش داده می‌شود.
-          </p>
-        </div>
+        <PageHeader
+          className="mb-6"
+          eyebrow="پرداخت"
+          title="نتیجه پرداخت"
+          description="وضعیت نهایی فقط پس از دریافت پاسخ سرور نمایش داده می‌شود."
+        />
 
         {orderId == null ? (
           <div className="space-y-4 rounded-[1.5rem] border border-accent/30 bg-ivory px-5 py-8">
@@ -228,13 +230,13 @@ function PaymentResultPage() {
             <div className="flex flex-wrap gap-3">
               <Link
                 to="/orders"
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                className={buttonClassName('primary')}
               >
                 فهرست سفارش‌ها
               </Link>
               <Link
                 to="/menu"
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-5 text-sm font-medium text-forest transition-colors hover:bg-sage/60"
+                className={buttonClassName('outline')}
               >
                 بازگشت به منو
               </Link>
@@ -267,7 +269,7 @@ function PaymentResultPage() {
               <h2 className="text-xl font-extrabold text-ink">{copy.title}</h2>
               <p className="mt-2 text-sm leading-7 text-muted">{copy.body}</p>
             </div>
-            {finalizationNotice && paymentStatus === 'pending' ? (
+            {shouldShowFinalizationNotice(searchParams.get('notice'), paymentStatus) ? (
               <p className="text-sm leading-7 text-muted" role="status">
                 {FINALIZATION_PENDING_NOTICE}
               </p>
@@ -288,7 +290,7 @@ function PaymentResultPage() {
               </div>
             ) : null}
 
-            <dl className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5 text-sm">
+            <Card as="dl" className="space-y-3 p-5 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-muted">شناسه سفارش</dt>
                 <dd className="font-bold text-ink">#{viewSnapshot.order_id}</dd>
@@ -326,22 +328,22 @@ function PaymentResultPage() {
                   </dd>
                 </div>
               ) : null}
-            </dl>
+            </Card>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {canRetry ? (
-                <button
+                <Button
                   type="button"
-                  className="inline-flex min-h-11 items-center justify-center rounded-full border border-forest/12 bg-cream px-5 text-sm font-semibold text-forest transition-colors hover:bg-sage/60 disabled:opacity-50"
+                  variant="outline"
                   disabled={retrying || viewStatus === 'loading'}
                   onClick={handleRetry}
                 >
                   {retrying ? 'در حال بررسی…' : 'بررسی مجدد'}
-                </button>
+                </Button>
               ) : null}
               <Link
                 to={`/orders/${viewSnapshot.order_id}`}
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-5 text-sm font-semibold text-ivory transition-opacity hover:opacity-90"
+                className={buttonClassName('primary')}
               >
                 مشاهده جزئیات سفارش
               </Link>

@@ -1,13 +1,12 @@
+import PageHeader from './ui/PageHeader'
+
 /**
- * Temporary page shell for routes that are not designed yet.
+ * Simple page shell for routes that only need a title and a short action.
  */
 function PagePlaceholder({ title, description, children }) {
   return (
-    <section className="mx-auto max-w-5xl space-y-3 px-4 py-10 md:px-6">
-      <h1 className="text-2xl font-bold text-ink">{title}</h1>
-      {description ? (
-        <p className="text-sm text-muted">{description}</p>
-      ) : null}
+    <section className="mx-auto max-w-5xl space-y-4 px-4 py-10 md:px-6">
+      <PageHeader title={title} description={description} />
       {children}
     </section>
   )

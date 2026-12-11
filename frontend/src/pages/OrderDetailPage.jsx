@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import SectionState from '../components/home/SectionState'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
 import { ApiError } from '../services/api'
 import { cancelOrder, getOrder } from '../services/orders'
 import { useAuthSession } from '../context/AuthSessionContext'
@@ -383,7 +386,7 @@ function OrderDetailPage() {
       <section className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
         <Link
           to="/orders"
-          className="mb-6 inline-flex text-sm font-medium text-forest transition-colors hover:text-accent"
+          className="mb-6 inline-flex min-h-11 items-center rounded-control px-1 text-sm font-medium text-forest transition-colors hover:text-primary-hover"
         >
           بازگشت به فهرست سفارش‌ها
         </Link>
@@ -407,13 +410,14 @@ function OrderDetailPage() {
                 <p className="mt-1 text-xs text-muted">
                   تا دریافت موفق جزئیات از سرور، پرداخت و لغو در دسترس نیست.
                 </p>
-                <button
+                <Button
                   type="button"
-                  className="mt-2 text-xs font-semibold text-forest underline"
+                  variant="outline"
+                  className="mt-3"
                   onClick={() => setReloadKey((value) => value + 1)}
                 >
                   تلاش مجدد
-                </button>
+                </Button>
               </div>
             ) : null}
 
@@ -423,9 +427,9 @@ function OrderDetailPage() {
               </p>
             ) : null}
 
-            <header className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
+            <Card as="header" className="space-y-3 p-5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-extrabold text-ink">
+                <h1 className="text-h1-sm text-text md:text-h1">
                   سفارش #{viewOrder.id}
                 </h1>
                 <span
@@ -437,9 +441,9 @@ function OrderDetailPage() {
               <p className="text-sm text-muted">
                 تاریخ ثبت: {formatOrderDateTime(order.datetime_created)}
               </p>
-            </header>
+            </Card>
 
-            <section className="space-y-3 rounded-[1.5rem] border border-forest/8 bg-ivory p-4 sm:p-5">
+            <Card className="space-y-3 p-4 sm:p-5">
               <h2 className="text-lg font-extrabold text-ink">اقلام سفارش</h2>
               {Array.isArray(order.items) && order.items.length > 0 ? (
                 <ul className="space-y-3">
@@ -469,9 +473,9 @@ function OrderDetailPage() {
               ) : (
                 <p className="text-sm text-muted">قلمی برای این سفارش ثبت نشده است.</p>
               )}
-            </section>
+            </Card>
 
-            <aside className="space-y-4 rounded-[1.5rem] border border-forest/8 bg-ivory p-5">
+            <Card as="aside" className="space-y-4 p-5">
               <h2 className="text-lg font-extrabold text-ink">خلاصه مالی</h2>
               <dl className="space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-3">
@@ -517,57 +521,45 @@ function OrderDetailPage() {
                   className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
                 >
                   <p>{refreshWarning}</p>
-                  <button
+                  <Button
                     type="button"
-                    className="mt-2 text-xs font-semibold text-forest underline"
+                    variant="outline"
+                    className="mt-3"
                     onClick={() => setReloadKey((value) => value + 1)}
                   >
                     تلاش مجدد برای دریافت جزئیات
-                  </button>
+                  </Button>
                 </div>
               ) : null}
 
-              {cancelError ? (
-                <p
-                  role="alert"
-                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
-                >
-                  {cancelError}
-                </p>
-              ) : null}
+              {cancelError ? <Alert tone="error">{cancelError}</Alert> : null}
 
-              {payError ? (
-                <p
-                  role="alert"
-                  className="rounded-2xl border border-accent/30 bg-cream px-4 py-3 text-sm text-forest"
-                >
-                  {payError}
-                </p>
-              ) : null}
+              {payError ? <Alert tone="error">{payError}</Alert> : null}
 
               {actionsUnlocked && order.status === ORDER_STATUS_UNPAID ? (
                 <div className="space-y-2">
-                  <button
+                  <Button
                     type="button"
-                    className="inline-flex w-full min-h-11 items-center justify-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="w-full"
                     disabled={!canPay}
+                    loading={paying}
                     onClick={handleStartPayment}
                   >
-                    {paying
-                      ? 'در حال انتقال به درگاه…'
-                      : `پرداخت ${formatOrderMoney(order.total_price)} تومان`}
-                  </button>
-                  <button
+                    {`پرداخت ${formatOrderMoney(order.total_price)} تومان`}
+                  </Button>
+                  <Button
                     type="button"
-                    className="inline-flex w-full min-h-11 items-center justify-center rounded-full border border-accent/40 bg-cream px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/20 disabled:opacity-50"
+                    variant="danger"
+                    className="w-full"
                     disabled={!canCancel}
+                    loading={canceling}
                     onClick={handleCancel}
                   >
-                    {canceling ? 'در حال لغو…' : 'لغو سفارش'}
-                  </button>
+                    لغو سفارش
+                  </Button>
                 </div>
               ) : null}
-            </aside>
+            </Card>
           </div>
         ) : null}
       </section>

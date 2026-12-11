@@ -3,6 +3,8 @@ import CategorySection from '../components/home/CategorySection'
 import FoodCard from '../components/home/FoodCard'
 import SectionState from '../components/home/SectionState'
 import MenuPagination from '../components/menu/MenuPagination'
+import { inputClassName } from '../components/ui/Input'
+import PageHeader from '../components/ui/PageHeader'
 import { ApiError } from '../services/api'
 import {
   listCategories,
@@ -149,15 +151,12 @@ function MenuPage() {
   return (
     <div className="overflow-x-clip bg-cream">
       <section className="mx-auto max-w-6xl px-4 pt-8 md:px-6 md:pt-10">
-        <div className="mb-6 space-y-2">
-          <p className="text-sm font-medium text-accent">منوی پارسیان</p>
-          <h1 className="text-2xl font-extrabold text-ink md:text-3xl">
-            فهرست غذاها
-          </h1>
-          <p className="max-w-2xl text-sm leading-7 text-muted">
-            دسته‌بندی، جست‌وجو و مرور صفحه‌به‌صفحه غذاها بر اساس داده واقعی منو.
-          </p>
-        </div>
+        <PageHeader
+          className="mb-6"
+          eyebrow="منوی پارسیان"
+          title="فهرست غذاها"
+          description="دسته‌بندی، جست‌وجو و مرور صفحه‌به‌صفحه غذاها بر اساس داده واقعی منو."
+        />
 
         <label className="mb-6 block">
           <span className="mb-2 block text-xs font-semibold text-forest">
@@ -168,7 +167,7 @@ function MenuPage() {
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="نام غذا یا دسته…"
-            className="w-full rounded-full border border-forest/12 bg-ivory px-4 py-3 text-sm text-ink outline-none placeholder:text-muted focus:border-forest/30"
+            className={inputClassName('rounded-full')}
             autoComplete="off"
           />
         </label>

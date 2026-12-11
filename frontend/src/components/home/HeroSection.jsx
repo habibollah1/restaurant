@@ -6,6 +6,7 @@ import {
   restaurantName,
   restaurantTagline,
 } from '../../data/homeSampleData'
+import { buttonClassName } from '../ui/Button'
 import FoodMedia from './FoodMedia'
 
 /**
@@ -37,7 +38,7 @@ function HeroSection() {
 
       <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:py-14 md:grid-cols-2 md:gap-12 md:px-6 md:py-20">
         <div className="order-2 space-y-5 md:order-1 md:space-y-6">
-          <h1 className="max-w-xl text-4xl font-extrabold leading-[1.15] text-forest sm:text-5xl lg:text-[3.25rem]">
+          <h1 className="max-w-xl text-display-sm text-primary sm:text-display">
             {restaurantName}
           </h1>
           <p className="max-w-xl text-lg font-semibold leading-8 text-ink sm:text-xl">
@@ -47,16 +48,10 @@ function HeroSection() {
             {restaurantDescription}
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              to="/menu"
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest px-6 py-3 text-sm font-semibold text-ivory shadow-[0_8px_20px_rgba(31,77,58,0.18)] transition-opacity hover:opacity-90"
-            >
+            <Link to="/menu" className={buttonClassName('primary')}>
               مشاهده منو
             </Link>
-            <Link
-              to="/about"
-              className="inline-flex min-h-11 items-center justify-center rounded-full border border-forest/15 bg-ivory px-5 py-3 text-sm font-medium text-forest transition-colors hover:bg-sage/50"
-            >
+            <Link to="/about" className={buttonClassName('outline')}>
               درباره ما
             </Link>
           </div>

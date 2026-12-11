@@ -1,3 +1,5 @@
+import Button from '../ui/Button'
+
 function SectionState({
   status,
   errorMessage,
@@ -7,7 +9,7 @@ function SectionState({
 }) {
   if (status === 'loading') {
     return (
-      <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-6 text-sm text-muted">
+      <p className="rounded-card border border-border bg-surface px-4 py-6 text-sm text-text-muted">
         در حال بارگذاری…
       </p>
     )
@@ -17,17 +19,13 @@ function SectionState({
     return (
       <div
         role="alert"
-        className="rounded-2xl border border-accent/30 bg-ivory px-4 py-6 text-sm text-forest"
+        className="rounded-card border border-error/40 bg-error-surface px-4 py-6 text-sm text-error"
       >
         <p>{errorMessage || 'دریافت اطلاعات با خطا مواجه شد. لطفاً دوباره تلاش کنید.'}</p>
         {typeof onRetry === 'function' ? (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-3 inline-flex min-h-10 items-center justify-center rounded-full bg-forest px-4 text-xs font-semibold text-ivory transition-opacity hover:opacity-90"
-          >
+          <Button type="button" onClick={onRetry} className="mt-3">
             تلاش مجدد
-          </button>
+          </Button>
         ) : null}
       </div>
     )
@@ -35,7 +33,7 @@ function SectionState({
 
   if (status === 'empty') {
     return (
-      <p className="rounded-2xl border border-forest/8 bg-ivory px-4 py-6 text-sm text-muted">
+      <p className="rounded-card border border-border bg-surface px-4 py-6 text-sm text-text-muted">
         {emptyMessage || 'موردی برای نمایش وجود ندارد.'}
       </p>
     )

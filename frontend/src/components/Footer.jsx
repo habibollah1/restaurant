@@ -4,6 +4,12 @@ import { restaurantName, restaurantSlogan } from '../data/homeSampleData'
 
 const COPYRIGHT_YEAR = 2026
 
+const navLinkClass =
+  'inline-flex min-h-11 min-w-11 items-center rounded-control px-1 text-ivory transition-colors hover:text-secondary'
+
+const contactLinkClass =
+  'inline-flex min-h-11 min-w-11 max-w-full items-center rounded-control px-1 text-sage underline-offset-4 transition-colors hover:text-ivory hover:underline'
+
 function Footer() {
   return (
     <footer
@@ -33,22 +39,22 @@ function Footer() {
           <p className="text-sm font-semibold text-sage">دسترسی</p>
           <ul className="space-y-2 text-sm">
             <li>
-              <Link className="hover:text-accent" to="/">
+              <Link className={navLinkClass} to="/">
                 صفحه اصلی
               </Link>
             </li>
             <li>
-              <Link className="hover:text-accent" to="/menu">
+              <Link className={navLinkClass} to="/menu">
                 منو
               </Link>
             </li>
             <li>
-              <Link className="hover:text-accent" to="/about">
+              <Link className={navLinkClass} to="/about">
                 درباره ما
               </Link>
             </li>
             <li>
-              <Link className="hover:text-accent" to="/about">
+              <Link className={navLinkClass} to="/about">
                 قوانین و مقررات
               </Link>
             </li>
@@ -60,13 +66,13 @@ function Footer() {
           <ul className="space-y-2 text-sm text-sage">
             <li>تهران، خیابان ولیعصر، پلاک ۱۲</li>
             <li>
-              <a className="hover:text-accent" href="tel:+982191234567">
+              <a className={contactLinkClass} href="tel:+982191234567">
                 ۰۲۱-۹۱۲۳۴۵۶۷
               </a>
             </li>
             <li>
               <a
-                className="hover:text-accent break-all"
+                className="inline-block min-h-11 max-w-full break-all rounded-control px-1 py-2.5 text-sm leading-6 text-sage underline-offset-4 transition-colors hover:text-ivory hover:underline"
                 href="mailto:hello@parsian-restaurant.example"
               >
                 hello@parsian-restaurant.example
@@ -93,11 +99,11 @@ function Footer() {
               type="email"
               placeholder="ایمیل شما"
               autoComplete="email"
-              className="w-full min-w-0 rounded-full border border-ivory/15 bg-ivory/10 px-4 py-2.5 text-sm text-ivory outline-none placeholder:text-sage/70 focus:border-accent"
+              className="min-h-11 w-full min-w-0 rounded-full border border-ivory/40 bg-ivory/10 px-4 text-sm text-ivory placeholder:text-sage/80"
             />
             <button
               type="submit"
-              className="shrink-0 rounded-full bg-accent px-4 py-2.5 text-sm font-bold text-ink transition-opacity hover:opacity-90"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-accent px-4 text-sm font-bold text-ink transition-opacity hover:opacity-90"
             >
               عضویت
             </button>
