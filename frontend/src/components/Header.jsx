@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { useCart } from '../context/CartContext'
 import BrandLogo from './BrandLogo'
@@ -30,6 +30,7 @@ function Header() {
   const { itemCount } = useCart()
   const { isAuthenticated, subject } = useAuthSession()
   const location = useLocation()
+  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [profile, setProfile] = useState({ subject: null, label: '' })
   const [loggingOut, setLoggingOut] = useState(false)
@@ -89,6 +90,7 @@ function Header() {
     setLoggingOut(true)
     try {
       await logout()
+      navigate('/', { replace: true })
     } finally {
       loggingOutRef.current = false
       setLoggingOut(false)
@@ -174,27 +176,41 @@ function Header() {
             ) : null}
           </Link>
 
-          <Link
-            to={accountHref}
-            className="hidden min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium text-ink transition-colors hover:text-forest sm:inline-flex"
-            title={
-              isAuthenticated && profile.subject === subject
-                ? profile.label || 'حساب کاربری'
-                : 'حساب کاربری'
-            }
-          >
-            <UserIcon />
-            <span>حساب کاربری</span>
-            <ChevronIcon />
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              to={accountHref}
+              className="hidden min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium text-ink transition-colors hover:text-forest sm:inline-flex"
+              title={
+                isAuthenticated && profile.subject === subject
+                  ? profile.label || 'حساب کاربری'
+                  : 'حساب کاربری'
+              }
+            >
+              <UserIcon />
+              <span>حساب کاربری</span>
+              <ChevronIcon />
+            </Link>
 
-          <Link
-            to={accountHref}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-ink transition-colors hover:text-forest sm:hidden"
-            aria-label="حساب کاربری"
-          >
-            <UserIcon />
-          </Link>
+            <Link
+              to={accountHref}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-ink transition-colors hover:text-forest sm:hidden"
+              aria-label="حساب کاربری"
+            >
+              <UserIcon />
+            </Link>
+
+            {isAuthenticated ? (
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-cream px-2 text-sm font-medium text-error transition-colors hover:text-error/80 disabled:opacity-50"
+                onClick={handleLogout}
+                disabled={loggingOut}
+              >
+                <LogoutIcon />
+                <span>خروج</span>
+              </button>
+            ) : null}
+          </div>
 
           <button
             type="button"
@@ -292,6 +308,25 @@ function Header() {
         </div>
       ) : null}
     </header>
+  )
+}
+
+function LogoutIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path d="M10 7V5.8A1.8 1.8 0 0 1 11.8 4h6.4A1.8 1.8 0 0 1 20 5.8v12.4a1.8 1.8 0 0 1-1.8 1.8h-6.4A1.8 1.8 0 0 1 10 18.2V17" strokeLinecap="round" />
+      <path d="M4 12h10" strokeLinecap="round" />
+      <path d="m7 9-3 3 3 3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 

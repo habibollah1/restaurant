@@ -1,6 +1,13 @@
 const ACCESS_KEY = 'parsian.access_token'
 const REFRESH_KEY = 'parsian.refresh_token'
 
+/** Bumped on logout so an in-flight refresh cannot restore the session. */
+let sessionEpoch = 0
+
+export function getSessionEpoch() {
+  return sessionEpoch
+}
+
 /** Same-tab signal when JWT tokens change (storage event only covers other tabs). */
 export const AUTH_CHANGE_EVENT = 'parsian:auth-change'
 
@@ -84,6 +91,7 @@ export function setTokens({ access, refresh }, options = {}) {
 }
 
 export function clearTokens() {
+  sessionEpoch += 1
   window.localStorage.removeItem(ACCESS_KEY)
   window.localStorage.removeItem(REFRESH_KEY)
   emitAuthChange()

@@ -9,6 +9,7 @@ import {
   clearTokens,
   getAccessToken,
   getRefreshToken,
+  getSessionEpoch,
   setTokens,
 } from './tokenStorage'
 
@@ -97,6 +98,7 @@ async function refreshAccessToken() {
 
   refreshInFlight = (async () => {
     const refresh = getRefreshToken()
+    const epoch = getSessionEpoch()
     if (!refresh) {
       clearTokens()
       throw new ApiError({
@@ -112,6 +114,15 @@ async function refreshAccessToken() {
       auth: false,
       skipAuthRefresh: true,
     })
+
+    // Logout may clear storage while this refresh is still in flight.
+    if (epoch !== getSessionEpoch() || !getRefreshToken()) {
+      throw new ApiError({
+        message: 'نشست کاربری منقضی شده است',
+        status: 401,
+        code: 'UNAUTHORIZED',
+      })
+    }
 
     const access = response?.access
     const nextRefresh = response?.refresh

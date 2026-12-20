@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import BrandLogo from '../components/BrandLogo'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import FormField from '../components/ui/FormField'
 import Input from '../components/ui/Input'
-import heroFeast from '../assets/illustrations/hero-feast.svg'
-import { benefits, restaurantName, restaurantSlogan } from '../data/homeSampleData'
+import loginPlate from '../../docs/design-references/login-references.png'
+import { restaurantName } from '../data/homeSampleData'
+import './login-page.css'
 import { ApiError } from '../services/api'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { login } from '../services/auth'
@@ -143,101 +143,72 @@ function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-cream text-ink">
-      <div
+    <div className="login-page">
+      <img
+        className="login-page__photo"
+        src={loginPlate}
+        alt=""
         aria-hidden="true"
-        className="persian-motif pointer-events-none absolute inset-0 opacity-30"
       />
+      <div className="login-page__shade" aria-hidden="true" />
+      <div className="login-page__wash" aria-hidden="true" />
+      <LoginPattern />
+      <LoginArchitecture />
 
-      {/*
-        Physical panel positions follow the approved mock (brand LEFT, form RIGHT).
-        The grid uses dir=ltr so document RTL does not swap columns; each panel
-        restores dir=rtl for Persian copy.
-        Mobile: form first (order-1) for quick access; brand below.
-      */}
-      <div
-        dir="ltr"
-        className="relative grid min-h-screen w-full lg:grid-cols-2"
-      >
-        {/* Brand panel — physical LEFT on desktop */}
-        <section
-          dir="rtl"
-          className="relative order-2 flex flex-col justify-between overflow-hidden bg-forest px-6 py-8 text-ivory sm:px-8 sm:py-10 lg:order-1 lg:min-h-screen lg:px-10 lg:py-12"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_30%_20%,rgba(217,154,69,0.22),transparent_55%),linear-gradient(160deg,rgba(15,40,30,0.2),rgba(15,40,30,0.75))]"
-          />
-          <img
-            src={heroFeast}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full object-cover object-bottom opacity-55 mix-blend-luminosity lg:h-[62%]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-forest via-forest/55 to-forest/30"
-          />
-
-          <div className="relative z-10 flex items-center gap-3">
-            <BrandLogo className="h-12 w-12 shrink-0 ring-1 ring-accent/40" />
-            <div className="min-w-0">
-              <p className="truncate text-lg font-extrabold tracking-tight text-ivory">
-                {restaurantName}
+      <div className="login-page__stage">
+        <section className="login-page__brand">
+          <Link to="/" className="login-page__logo">
+            <LoginMark />
+            <span>
+              <p className="login-page__brand-name">{restaurantName}</p>
+              <p className="login-page__brand-slogan">
+                <span aria-hidden="true" />
+                طعمی اصیل، تجربه‌ای متفاوت
+                <span aria-hidden="true" />
               </p>
-              <p className="truncate text-xs font-medium text-sage">
-                {restaurantSlogan}
-              </p>
-            </div>
-          </div>
+            </span>
+          </Link>
 
-          <div className="relative z-10 mt-10 max-w-md space-y-4 lg:mt-0 lg:mb-16">
-            <h1 className="text-h1-sm font-extrabold leading-snug sm:text-h1">
-              به{' '}
-              <span className="text-accent">رستوران پارسیان</span>{' '}
-              خوش آمدید
+          <div className="login-page__welcome">
+            <h1 className="login-page__title">
+              به <span>رستوران پارسیان</span> خوش آمدید
             </h1>
-            <p className="text-sm leading-7 text-sage/95 sm:text-base">
+            <p className="login-page__lead">
               لذت طعم‌های اصیل ایرانی در فضایی دلنشین
             </p>
-            <Link
-              to="/menu"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-accent/50 bg-forest/40 px-5 text-sm font-semibold text-ivory transition-colors hover:border-accent hover:bg-forest/60"
-            >
+            <Link to="/menu" className="login-page__menu">
               مشاهده منو
-              <span aria-hidden="true" className="text-accent">
-                ←
-              </span>
+              <span aria-hidden="true">←</span>
             </Link>
           </div>
 
-          <ul className="relative z-10 mt-10 grid grid-cols-2 gap-3 text-[11px] text-sage sm:text-xs lg:hidden">
-            {benefits.slice(0, 4).map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-2 rounded-full border border-ivory/10 bg-forest/50 px-3 py-2"
-              >
-                <span className="text-accent">
-                  <BenefitIcon type={item.icon} />
-                </span>
-                <span>{item.title}</span>
-              </li>
-            ))}
+          <ul className="login-page__benefits">
+            <li className="login-page__benefit">
+              <BenefitIcon type="pay" />
+              پرداخت امن
+            </li>
+            <li className="login-page__benefit">
+              <BenefitIcon type="delivery" />
+              ارسال سریع
+            </li>
+            <li className="login-page__benefit">
+              <BenefitIcon type="support" />
+              پشتیبانی سریع
+            </li>
+            <li className="login-page__benefit">
+              <BenefitIcon type="quality" />
+              کیفیت تضمینی
+            </li>
           </ul>
         </section>
 
-        {/* Form panel — physical RIGHT on desktop */}
-        <section
-          dir="rtl"
-          className="relative order-1 flex flex-col justify-center bg-cream px-4 py-10 sm:px-8 lg:order-2 lg:px-12 lg:py-12"
-        >
-          <div className="mx-auto w-full max-w-md">
-            <div className="rounded-card border border-border bg-surface-elevated p-6 shadow-overlay sm:p-8">
+        <section className="login-page__panel">
+          <div className="login-page__card">
               <header className="mb-6 space-y-2 text-right">
-                <h2 className="text-2xl font-extrabold text-forest">
+                <h2>
                   ورود به حساب کاربری
                 </h2>
-                <p className="text-sm leading-7 text-muted">
+                <p className="login-page__card-lead">
                   برای ورود به حساب خود، اطلاعات زیر را وارد کنید
                 </p>
               </header>
@@ -248,7 +219,14 @@ function LoginPage() {
                 </Alert>
               ) : null}
 
-              <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+              <form
+                id="login-form"
+                name="login-form"
+                className="space-y-4"
+                onSubmit={handleSubmit}
+                noValidate
+                autoComplete="on"
+              >
                 <FormField
                   id="login-username"
                   label="نام کاربری"
@@ -260,7 +238,7 @@ function LoginPage() {
                         {...field}
                         name="username"
                         type="text"
-                        autoComplete="username"
+                        autoComplete="section-login username"
                         value={username}
                         onChange={(event) => {
                           setUsername(event.target.value)
@@ -293,7 +271,7 @@ function LoginPage() {
                         {...field}
                         name="password"
                         type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
+                        autoComplete="section-login current-password"
                         value={password}
                         onChange={(event) => {
                           setPassword(event.target.value)
@@ -328,7 +306,11 @@ function LoginPage() {
 
                 {formError ? <Alert tone="error">{formError}</Alert> : null}
 
-                <Button type="submit" loading={submitting} className="w-full">
+                <Button
+                  type="submit"
+                  loading={submitting}
+                  className="login-page__submit w-full"
+                >
                   ورود به حساب
                 </Button>
               </form>
@@ -344,38 +326,54 @@ function LoginPage() {
                 <Link
                   to="/register"
                   state={carryAuthState(location.state)}
-                  className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                  className="login-page__register"
                 >
                   ثبت‌نام کنید
                 </Link>
               </p>
-            </div>
-
-            <ul className="mt-8 hidden grid-cols-4 gap-2 lg:grid">
-              {benefits.slice(0, 4).map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-forest/8 bg-ivory/80 px-2 py-3 text-center"
-                >
-                  <span className="text-forest">
-                    <BenefitIcon type={item.icon} />
-                  </span>
-                  <span className="text-[11px] font-medium text-muted">
-                    {item.title}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            <p className="mt-6 text-center text-xs text-muted">
-              <Link to="/" className="hover:text-forest">
-                بازگشت به صفحه اصلی
-              </Link>
+            <p className="login-page__home">
+              <Link to="/">بازگشت به صفحه اصلی</Link>
             </p>
           </div>
         </section>
       </div>
     </div>
+  )
+}
+
+function LoginMark() {
+  return (
+    <svg className="login-page__mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M32 8c1.2 3.2 3.4 5 6.2 5.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M14 30c2.2-9.2 9.2-15 18-15s15.8 5.8 18 15" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M12 32h40" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M18 32v4.5c0 6.2 6.2 10.5 14 10.5s14-4.3 14-10.5V32" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M24 50h16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function LoginPattern() {
+  return (
+    <svg className="login-page__pattern" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+      <path d="M40 8 48 24 66 24 52 36 58 54 40 44 22 54 28 36 14 24 32 24Z" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="40" cy="40" r="28" stroke="currentColor" strokeWidth="1" />
+    </svg>
+  )
+}
+
+function LoginArchitecture() {
+  return (
+    <svg className="login-page__arch" viewBox="0 0 280 120" fill="none" aria-hidden="true">
+      <path d="M18 112V78c0-16 12-28 28-28s28 12 28 28v34" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M46 50c0-10 6-18 14-18" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M96 112V70h36v42" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M104 70c0-14 8-24 20-24s20 10 20 24" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M150 112V62c8-18 22-28 40-28s32 10 40 28v50" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M176 34c2-8 8-14 14-14s12 6 14 14" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M236 112V74h28v38" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M8 112h264" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
   )
 }
 

@@ -5,6 +5,7 @@ import api, {
   isAuthenticated,
   setTokens,
 } from './api'
+import { getSessionEpoch } from './tokenStorage'
 
 /**
  * Thin auth endpoints for SimpleJWT + Djoser routes under /auth/.
@@ -79,6 +80,10 @@ export function refreshSession() {
       { auth: false, skipAuthRefresh: true },
     )
     .then((tokens) => {
+      // Logout may clear storage while this refresh is still in flight.
+      if (!getRefreshToken()) {
+        return Promise.reject(new Error('Session ended'))
+      }
       setTokens(
         {
           access: tokens.access,

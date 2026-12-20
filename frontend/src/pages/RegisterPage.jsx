@@ -345,7 +345,14 @@ function RegisterPage() {
                 </p>
               </header>
 
-              <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+              <form
+                id="register-form"
+                name="register-form"
+                className="space-y-4"
+                onSubmit={handleSubmit}
+                noValidate
+                autoComplete="on"
+              >
                 <Field
                   id="register-username"
                   label="نام کاربری"
@@ -357,7 +364,7 @@ function RegisterPage() {
                   }}
                   error={fieldErrors.username}
                   disabled={submitting}
-                  autoComplete="username"
+                  autoComplete="section-register username"
                   placeholder="نام کاربری"
                   icon={<UserIcon />}
                 />
@@ -374,7 +381,7 @@ function RegisterPage() {
                   }}
                   error={fieldErrors.email}
                   disabled={submitting}
-                  autoComplete="email"
+                  autoComplete="section-register email"
                   placeholder="ایمیل"
                   icon={<MailIcon />}
                 />
@@ -385,7 +392,7 @@ function RegisterPage() {
                   value={firstName}
                   onChange={setFirstName}
                   disabled={submitting}
-                  autoComplete="given-name"
+                  autoComplete="section-register given-name"
                   placeholder="نام"
                   icon={<UserIcon />}
                 />
@@ -396,7 +403,7 @@ function RegisterPage() {
                   value={lastName}
                   onChange={setLastName}
                   disabled={submitting}
-                  autoComplete="family-name"
+                  autoComplete="section-register family-name"
                   placeholder="نام خانوادگی"
                   icon={<UserIcon />}
                 />
@@ -412,7 +419,7 @@ function RegisterPage() {
                   }}
                   error={fieldErrors.address}
                   disabled={submitting}
-                  autoComplete="street-address"
+                  autoComplete="section-register street-address"
                   placeholder="آدرس"
                   icon={<PinIcon />}
                   maxLength={ADDRESS_MAX}
@@ -580,7 +587,7 @@ function PasswordField({
           id={id}
           name={name || id}
           type={show ? 'text' : 'password'}
-          autoComplete="new-password"
+          autoComplete="section-register new-password"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
