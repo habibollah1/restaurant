@@ -40,6 +40,57 @@ class CategoryModelTest(TestCase):
 
         self.assertEqual(category.slug, "fast-food")
 
+    def test_persian_name_generates_persian_slug(self):
+        category = Category.objects.create(
+            name="پاستا"
+        )
+
+        self.assertEqual(category.slug, "پاستا")
+        self.assertNotEqual(category.slug, "")
+
+    def test_english_name_generates_english_slug(self):
+        category = Category.objects.create(
+            name="Italian Pizza"
+        )
+
+        self.assertEqual(category.slug, "italian-pizza")
+
+    def test_empty_slug_is_generated_from_name(self):
+        category = Category.objects.create(
+            name="خورشت‌ها",
+            slug="",
+        )
+
+        self.assertEqual(category.slug, "خورشتها")
+        self.assertTrue(category.slug)
+
+    def test_custom_slug_is_preserved(self):
+        category = Category.objects.create(
+            name="کباب‌ها",
+            slug="kebab-special",
+        )
+
+        self.assertEqual(category.slug, "kebab-special")
+
+        category.name = "کباب مخصوص"
+        category.save()
+        category.refresh_from_db()
+
+        self.assertEqual(category.slug, "kebab-special")
+
+    def test_unslugifiable_name_still_gets_non_empty_slug(self):
+        category = Category.objects.create(name="!!!")
+
+        self.assertEqual(category.slug, "category")
+        self.assertTrue(category.slug)
+
+    def test_duplicate_generated_slug_gets_unique_suffix(self):
+        first = Category.objects.create(name="برگر")
+        second = Category.objects.create(name="برگر ")
+
+        self.assertEqual(first.slug, "برگر")
+        self.assertEqual(second.slug, "برگر-2")
+
     def test_category_str(self):
         category = Category.objects.create(
             name="Pizza"
@@ -438,10 +489,10 @@ class OrderModelTest(TestCase):
         order.refresh_from_db()
 
         self.assertIsNone(order.coupon)
-    
-    
 
-    
+
+
+
 class OrderItemModelTest(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
@@ -555,7 +606,7 @@ class OrderItemModelTest(TestCase):
         with self.assertRaises(ValidationError):
             item.full_clean()
 
-  
+
 
     def test_order_items_are_deleted_when_order_is_deleted(self):
         item = OrderItem.objects.create(
@@ -602,7 +653,7 @@ class CartModelTest(TestCase):
         )
 
     def test_authenticated_cart_does_not_get_guest_token(self):
-        
+
         User = get_user_model()
 
         user = User.objects.create_user(

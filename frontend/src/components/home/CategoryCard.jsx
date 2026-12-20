@@ -68,29 +68,54 @@ function CategoryIcon({ type }) {
   }
 }
 
-function CategoryCard({ category, active, onSelect }) {
+function CategoryCard({ category, active, onSelect, interactive = true }) {
+  const className = [
+    'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 transition-colors',
+    active
+      ? 'border-forest bg-forest text-ivory shadow-[0_8px_18px_rgba(31,77,58,0.16)]'
+      : 'border-forest/10 bg-ivory text-forest shadow-card',
+    interactive ? 'hover:border-forest/25' : 'cursor-default',
+  ].join(' ')
+
+  const mark = category.image ? (
+    <img
+      src={category.image}
+      alt=""
+      className="h-9 w-9 shrink-0 object-contain"
+    />
+  ) : (
+    <span
+      className={[
+        'inline-flex h-8 w-8 items-center justify-center',
+        active ? 'text-ivory' : 'text-forest',
+      ].join(' ')}
+    >
+      <CategoryIcon type={category.icon} />
+    </span>
+  )
+
+  const label = (
+    <span className="text-sm font-semibold whitespace-nowrap">{category.name}</span>
+  )
+
+  if (!interactive) {
+    return (
+      <div className={className} title="فعلاً غذایی در این دسته ثبت نشده است">
+        {mark}
+        {label}
+      </div>
+    )
+  }
+
   return (
     <button
       type="button"
       onClick={() => onSelect?.(category.id)}
-      className={[
-        'flex min-h-11 min-w-[6.75rem] shrink-0 flex-col items-center gap-2 rounded-2xl border px-3 py-3 transition-all',
-        active
-          ? 'border-forest bg-forest text-ivory shadow-[0_8px_18px_rgba(31,77,58,0.18)]'
-          : 'border-forest/10 bg-ivory text-forest shadow-[0_4px_14px_rgba(36,53,43,0.04)] hover:-translate-y-0.5 hover:border-forest/20',
-      ].join(' ')}
+      className={className}
+      aria-pressed={active}
     >
-      <span
-        className={[
-          'inline-flex h-11 w-11 items-center justify-center rounded-full',
-          active ? 'bg-ivory/15 text-accent' : 'bg-sage/80 text-forest',
-        ].join(' ')}
-      >
-        <CategoryIcon type={category.icon} />
-      </span>
-      <span className="text-xs font-semibold whitespace-nowrap">
-        {category.name}
-      </span>
+      {mark}
+      {label}
     </button>
   )
 }

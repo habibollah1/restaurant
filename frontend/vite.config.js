@@ -3,6 +3,20 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
+const API_PROXY_TARGET = 'http://localhost:8000'
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/categories': API_PROXY_TARGET,
+      '/foods': API_PROXY_TARGET,
+      '/auth': API_PROXY_TARGET,
+      '/payments': API_PROXY_TARGET,
+      '/coupons': API_PROXY_TARGET,
+      '/customers': API_PROXY_TARGET,
+      '/carts': API_PROXY_TARGET,
+      '/orders': API_PROXY_TARGET,
+    },
+  },
 })

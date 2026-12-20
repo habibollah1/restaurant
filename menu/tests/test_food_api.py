@@ -248,7 +248,7 @@ class CategoryAPITest(TestCase):
         self.category.refresh_from_db()
 
         self.assertEqual(self.category.name, "Italian Pizza")
-        self.assertEqual(self.category.slug, "italian-pizza")
+        self.assertEqual(self.category.slug, "pizza")
 
     def test_admin_can_delete_empty_category(self):
         self.client.force_authenticate(user=self.admin)

@@ -36,17 +36,17 @@ class CouponSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Coupon
-        fields = [  
+        fields = [
         'id',
         'code',
-        'discount', 
-        'discount_type', 
-        'expiration_date', 
+        'discount',
+        'discount_type',
+        'expiration_date',
         'minimum_purchase',
-        'active', 
+        'active',
         'max_usage',
     ]
-    
+
 
 class ApplyCouponSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=100)
@@ -80,7 +80,7 @@ class ApplyCouponSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     'ظرفیت استفاده از این کوپن پر شده است.'
                 )
-        
+
         cart_total = sum(
             (item.quantity * item.food.final_price
              for item in cart.items.select_related('food').all()),
@@ -106,11 +106,11 @@ class ApplyCouponSerializer(serializers.Serializer):
 
     def update(self, instance, validated_data):
         return instance
-    
+
 
 class CategorySerializer(serializers.ModelSerializer):
     foods_count = serializers.SerializerMethodField()
-    slug = serializers.SlugField(read_only=True)
+    slug = serializers.SlugField(read_only=True, allow_unicode=True)
 
     class Meta:
         model = Category
@@ -143,7 +143,7 @@ class FoodWriteSerializer(serializers.ModelSerializer):
         if 'name' in validated_data:
             validated_data['slug'] = slugify(validated_data['name'])
         return super().update(instance, validated_data)
-    
+
     def create(self, validated_data):
         validated_data['slug'] = slugify(validated_data['name'])
         return super().create(validated_data)
@@ -191,7 +191,7 @@ class FoodDetailSerializer(serializers.ModelSerializer):
             'datetime_modified',
         ]
 
-    
+
 class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
@@ -223,9 +223,9 @@ class RecursiveCommentSerializer(serializers.ModelSerializer):
             many=True,
             context=self.context
         ).data
-    
 
-        
+
+
 class CommentSerializer(serializers.ModelSerializer):
     replies = serializers.SerializerMethodField()
 
@@ -278,7 +278,7 @@ class CommentSerializer(serializers.ModelSerializer):
             **validated_data
         )
 
-    
+
 class UpdateCartItemSerializer(serializers.ModelSerializer):
     quantity = serializers.IntegerField(min_value=1, max_value=32767)
 
@@ -352,10 +352,10 @@ class AddCartItemSerializer(serializers.ModelSerializer):
             )
 
         return cart_item
-      
+
 
 class CartFoodSerializer(serializers.ModelSerializer):
-    class Meta: 
+    class Meta:
         model = Food
         fields = ['id', 'name', 'final_price']
 
@@ -363,7 +363,7 @@ class CartFoodSerializer(serializers.ModelSerializer):
 class CartItemSerializer(serializers.ModelSerializer):
     food = CartFoodSerializer()
     item_total = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = CartItem
         fields = ['id', 'food', 'quantity', 'item_total',]
@@ -383,7 +383,7 @@ class CartSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Cart
-        fields = ['id', 'guest_token', 'created_at', 'items', 'subtotal', 
+        fields = ['id', 'guest_token', 'created_at', 'items', 'subtotal',
                   'discount_amount', 'total_price', 'coupon_code']
 
     @extend_schema_field(_DECIMAL_MONEY)
@@ -397,10 +397,10 @@ class CartSerializer(serializers.ModelSerializer):
     def get_discount_amount(self, cart):
         if not cart.coupon:
             return Decimal('0')
-        
+
         subtotal = self.get_subtotal(cart)
         coupon = cart.coupon
-        
+
         if coupon.discount_type == Coupon.DISCOUNT_PERCENT:
             return (subtotal * coupon.discount / Decimal('100')).quantize(Decimal('0.01'))
         else:  # amount
@@ -415,7 +415,7 @@ class CartSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_coupon_code(self, cart):
         return cart.coupon.code if cart.coupon else None
-    
+
 
 class OrderFoodItemSerializer(serializers.ModelSerializer):
     class Meta:
@@ -490,7 +490,7 @@ class OrderForAdminSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-        
+
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     coupon_code = serializers.CharField(source='coupon.code', read_only=True)

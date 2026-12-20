@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import BenefitsSection from '../components/home/BenefitsSection'
 import CategorySection from '../components/home/CategorySection'
 import FeaturedFoodsSection from '../components/home/FeaturedFoodsSection'
 import HeroSection from '../components/home/HeroSection'
-import PromoBanner from '../components/home/PromoBanner'
 import { ApiError } from '../services/api'
-import { listCategories, listFoods } from '../services/menu'
+import { listCategories, listFoods, listFoodsByUrl } from '../services/menu'
 import {
   ALL_CATEGORY_ID,
   buildCategoryOptions,
@@ -23,14 +22,16 @@ function HomePage() {
   const [categories, setCategories] = useState([])
   const [categoriesStatus, setCategoriesStatus] = useState('loading')
   const [categoriesError, setCategoriesError] = useState('')
-  const [categoriesReloadKey, setCategoriesReloadKey] = useState(0)
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0)
+  const retryCatalog = useCallback(() => {
+    setCatalogReloadKey((value) => value + 1)
+  }, [])
 
   const [activeCategoryId, setActiveCategoryId] = useState(ALL_CATEGORY_ID)
 
   const [foods, setFoods] = useState([])
   const [foodsStatus, setFoodsStatus] = useState('loading')
   const [foodsError, setFoodsError] = useState('')
-  const [foodsReloadKey, setFoodsReloadKey] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,7 +67,7 @@ function HomePage() {
       alive = false
       controller.abort()
     }
-  }, [categoriesReloadKey])
+  }, [catalogReloadKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,7 +86,16 @@ function HomePage() {
         const payload = await listFoods(params, { signal: controller.signal })
         if (!alive || controller.signal.aborted) return
 
-        const mapped = unwrapListPayload(payload).map(mapFoodForCard)
+        const collected = [...unwrapListPayload(payload)]
+        let nextUrl = payload?.next
+        while (nextUrl) {
+          const nextPayload = await listFoodsByUrl(nextUrl, { signal: controller.signal })
+          if (!alive || controller.signal.aborted) return
+          collected.push(...unwrapListPayload(nextPayload))
+          nextUrl = nextPayload?.next
+        }
+
+        const mapped = collected.map(mapFoodForCard)
         setFoods(mapped)
         setFoodsStatus(mapped.length > 0 ? 'ready' : 'empty')
       } catch (error) {
@@ -100,26 +110,27 @@ function HomePage() {
       alive = false
       controller.abort()
     }
-  }, [activeCategoryId, foodsReloadKey])
+  }, [activeCategoryId, catalogReloadKey])
 
   return (
-    <div className="overflow-x-clip bg-cream">
+    <div className="bg-cream">
       <HeroSection />
       <CategorySection
+        overlap
+        showShowcase
         categories={categories}
         activeId={activeCategoryId}
         onSelect={setActiveCategoryId}
         status={categoriesStatus}
         errorMessage={categoriesError}
-        onRetry={() => setCategoriesReloadKey((value) => value + 1)}
+        onRetry={retryCatalog}
       />
       <FeaturedFoodsSection
         foods={foods}
         status={foodsStatus}
         errorMessage={foodsError}
-        onRetry={() => setFoodsReloadKey((value) => value + 1)}
+        onRetry={retryCatalog}
       />
-      <PromoBanner />
       <BenefitsSection />
     </div>
   )

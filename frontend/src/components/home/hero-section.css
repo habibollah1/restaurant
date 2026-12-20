@@ -1,0 +1,254 @@
+.hero {
+  --hero-green: #1c6b34;
+  --hero-brown: #5c4632;
+  --hero-ink: #1c1c1c;
+  --hero-cream: #f6e7cf;
+
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(ellipse 55% 80% at 18% 55%, rgb(255 214 150 / 0.45), transparent 70%),
+    linear-gradient(90deg, #f3d7b0 0%, #f7e6c8 46%, #f8edd6 100%);
+  padding-bottom: 0;
+}
+
+.hero__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 0;
+}
+
+@media (min-width: 720px) {
+  .hero {
+    height: auto;
+    padding-bottom: 0;
+  }
+
+  .hero__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 58%);
+    min-height: 22rem;
+    height: 100%;
+  }
+}
+
+.hero__copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 1.75rem 1.25rem 0.5rem;
+  text-align: right;
+}
+
+@media (min-width: 720px) {
+  .hero__copy {
+    position: relative;
+    z-index: 2;
+    justify-content: center;
+    gap: 0.7rem;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 1.6rem 5.5vw 1.4rem 1.25rem;
+    background: transparent;
+  }
+}
+
+.hero__title {
+  margin: 0;
+  font-size: clamp(2rem, 3.4vw, 3.35rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--hero-green);
+}
+
+.hero__lead {
+  margin: 0;
+  font-size: clamp(1.15rem, 2vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--hero-brown);
+}
+
+.hero__desc {
+  margin: 0;
+  max-width: 34rem;
+  font-size: clamp(0.95rem, 1.15vw, 1.05rem);
+  font-weight: 500;
+  line-height: 1.9;
+  color: var(--hero-ink);
+}
+
+.hero__btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  border-radius: 9999px;
+  background: var(--hero-green);
+  padding: 0.7rem 1.7rem;
+  color: #fffaf2;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.hero__btn:hover {
+  background: #155628;
+}
+
+.hero__media {
+  position: relative;
+  width: 100%;
+  min-height: 16rem;
+  height: auto;
+  overflow: hidden;
+}
+
+@media (min-width: 720px) {
+  .hero__media {
+    min-height: 100%;
+    height: 100%;
+    align-self: stretch;
+  }
+}
+
+.hero__photo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: 24% 50%;
+  -webkit-mask-image: linear-gradient(to left, transparent 0%, #000 12%, #000 100%);
+  mask-image: linear-gradient(to left, transparent 0%, #000 12%, #000 100%);
+}
+
+@media (min-width: 720px) {
+  .hero__photo {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: 24% 50%;
+  }
+}
+
+.hero__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9999px;
+  background: rgb(255 254 250 / 0.92);
+  color: #3d4a34;
+  box-shadow: 0 4px 16px rgb(36 53 43 / 0.12);
+  transform: translateY(-50%);
+}
+
+.hero__arrow:disabled {
+  cursor: default;
+  opacity: 0.9;
+}
+
+.hero__arrow--prev {
+  right: 0.75rem;
+}
+
+.hero__arrow--next {
+  left: 0.75rem;
+}
+
+.hero__dots {
+  position: absolute;
+  bottom: 0.7rem;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  gap: 0.45rem;
+  transform: translateX(-50%);
+}
+
+.hero__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 9999px;
+  background: #e7d3b4;
+}
+
+.hero__dot--active {
+  background: var(--hero-green);
+}
+
+.hero__ruins {
+  pointer-events: none;
+  position: absolute;
+  top: 8%;
+  right: 0;
+  z-index: 0;
+  width: min(16rem, 42vw);
+  height: auto;
+  color: rgb(120 96 62 / 0.28);
+}
+
+.hero__leaf {
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+  color: #3f8f45;
+}
+
+.hero__leaf--copy {
+  top: 12%;
+  right: 4%;
+  width: 3.2rem;
+  height: 3.2rem;
+  transform: rotate(18deg);
+}
+
+.hero__leaf--photo-top {
+  top: 4%;
+  left: 6%;
+  width: 4.5rem;
+  height: 4.5rem;
+  transform: rotate(-20deg);
+}
+
+.hero__leaf--photo-bottom {
+  bottom: 8%;
+  left: 2%;
+  width: 3.4rem;
+  height: 3.4rem;
+  transform: rotate(140deg);
+}
+
+@media (max-width: 719px) {
+  .hero__media {
+    order: -1;
+    min-height: 15.5rem;
+  }
+
+  .hero__ruins,
+  .hero__leaf--copy {
+    display: none;
+  }
+
+  .hero__photo {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}

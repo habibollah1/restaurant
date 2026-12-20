@@ -11,12 +11,33 @@ from django.utils.text import slugify
 class Category(models.Model):
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
-    slug = models.SlugField(max_length=100, unique=True, blank=True)
+    slug = models.SlugField(max_length=100, unique=True, blank=True, allow_unicode=True)
     featured = models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
-        self.slug = slugify(self.name)
+        self.slug = self._build_unique_slug()
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            update_fields.add('slug')
+            kwargs['update_fields'] = update_fields
         super().save(*args, **kwargs)
+
+    def _build_unique_slug(self):
+        provided = slugify((self.slug or '').strip(), allow_unicode=True)
+        base = provided or slugify(self.name, allow_unicode=True) or 'category'
+        slug = base[:100]
+        suffix = 2
+        existing = Category.objects.all()
+        if self.pk:
+            existing = existing.exclude(pk=self.pk)
+
+        while existing.filter(slug=slug).exists():
+            suffix_text = f'-{suffix}'
+            slug = f'{base[:100 - len(suffix_text)]}{suffix_text}'
+            suffix += 1
+
+        return slug
 
     def __str__(self):
         return self.name
@@ -59,7 +80,7 @@ class Food(models.Model):
 
     def __str__(self):
         return self.name
-    
+
 
 class Coupon(models.Model):
     DISCOUNT_PERCENT = 'percent'
@@ -71,9 +92,9 @@ class Coupon(models.Model):
 ]
     code = models.CharField(max_length=100, db_index=True, unique=True, blank=True)
     discount = models.DecimalField(max_digits=20, decimal_places=2)
-    discount_type = models.CharField(max_length=100, choices=DISCOUNT_TYPES) 
+    discount_type = models.CharField(max_length=100, choices=DISCOUNT_TYPES)
     start_date = models.DateTimeField(default=timezone.now)
-    expiration_date = models.DateTimeField()  
+    expiration_date = models.DateTimeField()
     minimum_purchase = models.DecimalField(max_digits=20, decimal_places=2, default=0)
     max_usage = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
@@ -101,7 +122,7 @@ class Coupon(models.Model):
                 raise
 
         raise IntegrityError("Could not generate a unique coupon code.")
-    
+
     def __str__(self):
         return f"Coupon {self.code}: {self.discount} {self.discount_type}"
 
@@ -140,8 +161,8 @@ class Customer(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.address}"
-    
-    
+
+
 class Comment(models.Model):
     COMMENT_STATUS_APPROVED = 'a'
     COMMENT_STATUS_NOT_APPROVED = 'n'
@@ -154,7 +175,7 @@ class Comment(models.Model):
     ]
 
     food = models.ForeignKey(Food, models.CASCADE, related_name='comments')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, 
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                              related_name='comments', blank=True, null=True)
     name = models.CharField(max_length=100)
     body = models.TextField()
@@ -192,7 +213,7 @@ class OrderItem(models.Model):
     food = models.ForeignKey(Food, on_delete=models.PROTECT, related_name='order_items')
     quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     price = models.DecimalField(max_digits=20, decimal_places=2)
-    
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -213,7 +234,7 @@ class Cart(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     guest_token = models.CharField(max_length=64, unique=True, null=True,
                                    blank=True, editable=False)
-    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, 
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE,
                                  related_name='carts', null=True, blank=True)
     coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL,
                                 null=True, blank=True, related_name='carts')

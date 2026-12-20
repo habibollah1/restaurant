@@ -1,139 +1,108 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  heroSlides,
-  restaurantDescription,
-  restaurantName,
-  restaurantTagline,
-} from '../../data/homeSampleData'
-import { buttonClassName } from '../ui/Button'
-import FoodMedia from './FoodMedia'
+import heroPhoto from '../../assets/photos/hero-home-plate.jpg'
+import './hero-section.css'
 
-/**
- * Hero: brand-first composition with a dominant local visual.
- * Slider controls appear only when 2+ local slides exist.
- */
 function HeroSection() {
-  const hasSlider = heroSlides.length > 1
-  const singleSlide = heroSlides.length === 1 ? heroSlides[0] : null
-
   return (
-    <section className="relative overflow-hidden border-b border-forest/8">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,#F7F3E8_0%,#FFFEFA_42%,#F3E7C9_100%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="persian-motif pointer-events-none absolute inset-0 opacity-40"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-sage/60 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-20 bottom-0 h-64 w-64 rounded-full bg-accent/20 blur-3xl"
-      />
-
-      <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:py-14 md:grid-cols-2 md:gap-12 md:px-6 md:py-20">
-        <div className="order-2 space-y-5 md:order-1 md:space-y-6">
-          <h1 className="max-w-xl text-display-sm text-primary sm:text-display">
-            {restaurantName}
+    <section className="hero" aria-labelledby="hero-title">
+      <div className="hero__layout">
+        <div className="hero__copy">
+          <PersepolisArt />
+          <Leaf className="hero__leaf hero__leaf--copy" />
+          <h1 id="hero-title" className="hero__title">
+            رستوران پارسیان
           </h1>
-          <p className="max-w-xl text-lg font-semibold leading-8 text-ink sm:text-xl">
-            {restaurantTagline}
+          <p className="hero__lead">تجربه‌ای متفاوت از طعم اصیل ایرانی</p>
+          <p className="hero__desc">
+            با بهترین مواد اولیه و دستور پخت سنتی، طعمی بی‌نظیر را تجربه کنید.
           </p>
-          <p className="max-w-md text-sm leading-7 text-muted sm:text-base">
-            {restaurantDescription}
-          </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link to="/menu" className={buttonClassName('primary')}>
-              مشاهده منو
-            </Link>
-            <Link to="/about" className={buttonClassName('outline')}>
-              درباره ما
-            </Link>
-          </div>
+          <Link to="/menu" className="hero__btn">
+            <ForkKnifeIcon />
+            مشاهده منو
+          </Link>
         </div>
 
-        <div className="order-1 md:order-2">
-          <div className="relative overflow-hidden rounded-[1.85rem] bg-ivory shadow-[0_18px_50px_rgba(36,53,43,0.12)] ring-1 ring-forest/8">
-            {hasSlider ? (
-              <HeroSlider slides={heroSlides} />
-            ) : singleSlide ? (
-              <img
-                src={singleSlide.src}
-                alt={singleSlide.alt}
-                className="aspect-[4/3] w-full object-cover md:aspect-[5/4]"
-              />
-            ) : (
-              <FoodMedia
-                tone="hero"
-                alt="نمای تزئینی سفره ایرانی رستوران پارسیان"
-                className="aspect-[4/3] md:aspect-[5/4]"
-              />
-            )}
-          </div>
+        <div className="hero__media">
+          <Leaf className="hero__leaf hero__leaf--photo-top" />
+          <Leaf className="hero__leaf hero__leaf--photo-bottom" />
+          <img
+            className="hero__photo"
+            src={heroPhoto}
+            alt="چلوکباب کوبیده با برنج زعفرانی، گوجه کبابی و سبزی روی بشقاب سنتی"
+            width={806}
+            height={310}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+          />
+          <button
+            type="button"
+            className="hero__arrow hero__arrow--prev"
+            aria-label="اسلاید قبلی"
+            disabled
+          >
+            <Chevron dir="next" />
+          </button>
+          <button
+            type="button"
+            className="hero__arrow hero__arrow--next"
+            aria-label="اسلاید بعدی"
+            disabled
+          >
+            <Chevron dir="prev" />
+          </button>
         </div>
+      </div>
+
+      {/* تزئینی: اسلایدر فعالی در Hero وجود ندارد. */}
+      <div className="hero__dots" aria-hidden="true">
+        <span className="hero__dot" />
+        <span className="hero__dot hero__dot--active" />
+        <span className="hero__dot" />
+        <span className="hero__dot" />
       </div>
     </section>
   )
 }
 
-function HeroSlider({ slides }) {
-  const [index, setIndex] = useState(0)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setIndex((value) => (value + 1) % slides.length)
-    }, 6000)
-    return () => window.clearInterval(timer)
-  }, [slides.length])
-
-  const current = slides[index]
-
+function PersepolisArt() {
   return (
-    <div className="relative">
-      <img
-        src={current.src}
-        alt={current.alt}
-        className="aspect-[4/3] w-full object-cover md:aspect-[5/4]"
-      />
-      <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 px-3">
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ivory/90 text-lg text-forest shadow-sm"
-          aria-label="اسلاید قبلی"
-          onClick={() =>
-            setIndex((value) => (value - 1 + slides.length) % slides.length)
-          }
-        >
-          ‹
-        </button>
-        {slides.map((slide, slideIndex) => (
-          <button
-            key={`${slide.src}-${slideIndex}`}
-            type="button"
-            aria-label={`اسلاید ${slideIndex + 1}`}
-            aria-current={slideIndex === index ? 'true' : undefined}
-            className={[
-              'h-2.5 w-2.5 rounded-full transition-colors',
-              slideIndex === index ? 'bg-accent' : 'bg-ivory/70',
-            ].join(' ')}
-            onClick={() => setIndex(slideIndex)}
-          />
-        ))}
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ivory/90 text-lg text-forest shadow-sm"
-          aria-label="اسلاید بعدی"
-          onClick={() => setIndex((value) => (value + 1) % slides.length)}
-        >
-          ›
-        </button>
-      </div>
-    </div>
+    <svg className="hero__ruins" viewBox="0 0 280 220" fill="none" aria-hidden="true">
+      <path d="M18 196h244" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M36 196V78h18v118M70 196V62h16v134M102 196V48h20v148M138 196V70h16v126M170 196V86h18v110M206 196V58h22v138M244 196V92h16v104" stroke="currentColor" strokeWidth="1.15" />
+      <path d="M28 78h34M62 62h32M94 48h36M130 70h32M162 86h36M198 58h40M236 92h28" stroke="currentColor" strokeWidth="1.15" />
+      <path d="M40 196V168M78 196V150M112 196V132M146 196V156M180 196V170M214 196V140M250 196V174" stroke="currentColor" strokeWidth="1" />
+      <path d="M24 168c18 10 40 8 58-4M96 140c16 12 36 10 52-2M168 174c14 8 30 6 44-4" stroke="currentColor" strokeWidth="1" />
+    </svg>
+  )
+}
+
+function Leaf({ className }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+      <path d="M8 40c8-18 22-28 40-32-2 16-8 28-20 36 6 2 14 2 22 0-8 10-20 14-32 10-4-8-8-12-10-14Z" />
+      <path d="M18 42c8-6 16-14 22-24" fill="none" stroke="#f6e7cf" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
+function ForkKnifeIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M8 3v8c0 1.1.9 2 2 2v8" strokeLinecap="round" />
+      <path d="M8 3c0 2 1 3.5 2 4.5" strokeLinecap="round" />
+      <path d="M16 3v18" strokeLinecap="round" />
+      <path d="M13 3h6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function Chevron({ dir }) {
+  const d = dir === 'prev' ? 'M14 6 8 12l6 6' : 'M10 6l6 6-6 6'
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d={d} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 

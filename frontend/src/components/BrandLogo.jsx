@@ -1,5 +1,5 @@
 /**
- * Inline brand mark for Parsian — local SVG, no external asset dependency.
+ * Circular chef-hat mark used in the header and footer.
  */
 function BrandLogo({ className = 'h-10 w-10', title = 'لوگوی رستوران پارسیان' }) {
   return (
@@ -11,27 +11,16 @@ function BrandLogo({ className = 'h-10 w-10', title = 'لوگوی رستوران
       role="img"
       aria-label={title}
     >
-      <rect width="64" height="64" rx="18" fill="#1F4D3A" />
+      <circle cx="32" cy="32" r="32" fill="#1F4D3A" />
       <path
-        d="M18 40.5c4.2-9.8 10.4-16.2 14-18.8 3.6 2.6 9.8 9 14 18.8"
-        stroke="#DDE8D8"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        d="M20 36.5c0-5.2 3.2-8.4 7.2-8.8.7-3.4 3-5.7 4.8-5.7s4.1 2.3 4.8 5.7c4 .4 7.2 3.6 7.2 8.8v1.2H20v-1.2Z"
+        fill="#FFFEFA"
       />
       <path
-        d="M22 28.5c3.2-1.4 6.6-2.2 10-2.2s6.8.8 10 2.2"
-        stroke="#D99A45"
-        strokeWidth="2.2"
-        strokeLinecap="round"
+        d="M22 38.2h20v5.2c0 1.3-1.1 2.4-2.4 2.4H24.4c-1.3 0-2.4-1.1-2.4-2.4v-5.2Z"
+        fill="#FFFEFA"
       />
-      <circle cx="32" cy="22" r="3.2" fill="#D99A45" />
-      <path
-        d="M20 44h24"
-        stroke="#FFFEFA"
-        strokeWidth="2"
-        strokeLinecap="round"
-        opacity="0.85"
-      />
+      <path d="M27 41.2h10" stroke="#1F4D3A" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   )
 }

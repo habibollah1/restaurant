@@ -34,12 +34,19 @@ function buildUrl(path, query) {
     return normalized
   }
 
-  const url = new URL(normalized)
+  const isAbsolute = /^https?:\/\//i.test(normalized)
+  // Relative paths (empty API_BASE_URL + Vite proxy) cannot be passed to URL() alone.
+  const url = isAbsolute
+    ? new URL(normalized)
+    : new URL(normalized, 'http://local.invalid')
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null) continue
     url.searchParams.set(key, String(value))
   }
-  return url.toString()
+  if (isAbsolute) {
+    return url.toString()
+  }
+  return `${url.pathname}${url.search}`
 }
 
 async function parseBody(response) {

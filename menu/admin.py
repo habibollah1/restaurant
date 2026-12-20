@@ -28,12 +28,12 @@ class FoodAdmin(admin.ModelAdmin):
         if len(obj.description) > 50:
             return obj.description[:50]
         return obj.description
-    
+
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related(
             'comments'
             ).annotate(comments_count=Count('comments'))
-    
+
 
     @admin.display(description='# comments', ordering='comments_count')
     def num_of_comments(self, food):
@@ -46,11 +46,12 @@ class FoodAdmin(admin.ModelAdmin):
         )
         return format_html('<a href="{}">{}</a>', url, food.comments_count)
 
-    
+
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ['id', 'name', 'description', 'slug', 'featured']
+    prepopulated_fields = {'slug': ['name']}
 
 
 @admin.register(Coupon)
@@ -64,13 +65,13 @@ class CustomerAdmin(admin.ModelAdmin):
 
     def first_name(self, customer):
         return customer.user.first_name
-    
+
     def last_name(self, customer):
         return customer.user.last_name
-    
+
     def email(self, customer):
         return customer.user.email
-    
+
 
 
 @admin.register(Comment)

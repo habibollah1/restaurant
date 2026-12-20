@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import CategorySection from '../components/home/CategorySection'
 import FoodCard from '../components/home/FoodCard'
 import SectionState from '../components/home/SectionState'
