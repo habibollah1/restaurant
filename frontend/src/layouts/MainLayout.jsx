@@ -9,7 +9,7 @@ function MainLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-cream text-ink">
       <Header />
-      <main className="flex-1">
+      <main className="site-main flex-1">
         <Outlet />
       </main>
       <Footer />

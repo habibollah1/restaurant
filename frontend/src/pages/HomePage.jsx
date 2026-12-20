@@ -131,7 +131,7 @@ function HomePage() {
         errorMessage={foodsError}
         onRetry={retryCatalog}
       />
-      <BenefitsSection />
+      <BenefitsSection meetFooter />
     </div>
   )
 }
