@@ -14,8 +14,10 @@ const storage = {
 }
 
 globalThis.localStorage = storage
+globalThis.sessionStorage = storage
 globalThis.window = {
   localStorage: storage,
+  sessionStorage: storage,
   addEventListener() {},
   removeEventListener() {},
   dispatchEvent() {
