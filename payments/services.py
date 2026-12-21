@@ -1,4 +1,7 @@
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import OperationalError, transaction
 from django.utils import timezone
 
@@ -470,28 +473,78 @@ def _request_authority_for_payment(payment, callback_url):
     }
 
 
+def _authorityless_pending_is_claimable(locked_payment, *, now):
+    """
+    True when a PENDING row with no Authority may be claimed for retry.
+
+    A non-empty failure_message means the previous request finished without
+    an Authority. An empty failure_message usually means a request may still
+    be in flight; after PAYMENT_INIT_STALE_SECONDS the row is treated as an
+    abandoned crash and becomes claimable.
+    """
+    if (
+        locked_payment.status != Payment.Status.PENDING
+        or locked_payment.authority
+    ):
+        return False
+
+    if locked_payment.failure_message:
+        return True
+
+    stale_after = timedelta(seconds=settings.PAYMENT_INIT_STALE_SECONDS)
+    return locked_payment.created_at <= (now - stale_after)
+
+
 def _claim_authorityless_retry(payment):
     """
-    Allow another gateway request after a finished attempt left a pending
-    row with no Authority and a recorded failure.
-
-    An empty failure_message means a request may still be in flight.
-    Clearing the message claims the row so a concurrent retry blocks.
+    Claim a PENDING payment that has no Authority so another gateway request
+    can run. Returns False when a concurrent in-flight attempt still owns it.
     """
+    now = timezone.now()
     with transaction.atomic():
         locked_payment = Payment.objects.select_for_update().get(
             pk=payment.pk
         )
-        if (
-            locked_payment.status != Payment.Status.PENDING
-            or locked_payment.authority
-            or not locked_payment.failure_message
-        ):
+        if not _authorityless_pending_is_claimable(locked_payment, now=now):
             return False
 
         locked_payment.failure_message = ""
         locked_payment.save(update_fields=["failure_message"])
         return True
+
+
+def fail_authorityless_pending_payments(order_id, *, reason, force=False):
+    """
+    Mark PENDING payments that never received an Authority as failed.
+
+    Safe under the caller's order row lock: no customer charge exists yet.
+    When ``force`` is False, only rows with a recorded failure or older than
+    PAYMENT_INIT_STALE_SECONDS are failed. Returns the number of rows updated.
+    """
+    now = timezone.now()
+    stale_after = timedelta(seconds=settings.PAYMENT_INIT_STALE_SECONDS)
+    updated = 0
+    pending = (
+        Payment.objects
+        .select_for_update()
+        .filter(
+            order_id=order_id,
+            status=Payment.Status.PENDING,
+            authority__isnull=True,
+        )
+        .order_by("pk")
+    )
+    for payment in pending:
+        claimable = force or payment.failure_message or (
+            payment.created_at <= (now - stale_after)
+        )
+        if not claimable:
+            continue
+        payment.status = Payment.Status.FAILED
+        payment.failure_message = payment.failure_message or reason
+        payment.save(update_fields=["status", "failure_message"])
+        updated += 1
+    return updated
 
 
 def initiate_payment(order_id, user, callback_url):

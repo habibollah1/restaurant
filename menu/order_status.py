@@ -90,6 +90,15 @@ def cancel_order(order_id):
         )
 
     from payments.models import Payment
+    from payments.services import fail_authorityless_pending_payments
+
+    # Crash mid start-payment can leave PENDING rows with no Authority.
+    # Those never reached a payable gateway session and may be abandoned.
+    fail_authorityless_pending_payments(
+        locked_order.pk,
+        reason="Abandoned before gateway authority was issued.",
+        force=True,
+    )
 
     payments = _lock_order_payments(locked_order.pk)
 

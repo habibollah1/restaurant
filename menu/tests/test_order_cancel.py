@@ -338,6 +338,18 @@ class OrderCancelPaymentCallbackTest(TestCase):
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
         self.assertEqual(self.payment.status, Payment.Status.PENDING)
 
+    def test_cancel_succeeds_when_pending_payment_has_no_authority(self):
+        self.payment.authority = None
+        self.payment.save(update_fields=["authority"])
+
+        canceled = cancel_order(self.order.pk)
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(canceled.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(self.payment.status, Payment.Status.FAILED)
+
     @patch("payments.services.ZarinpalGateway.verify_payment")
     def test_successful_callback_after_rejected_cancel_marks_order_paid(
         self,

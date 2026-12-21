@@ -1,9 +1,10 @@
 
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 
@@ -142,7 +143,7 @@ class InitiatePaymentTests(TestCase):
         self.assertIsNone(payment.authority)
 
     @patch("payments.services.ZarinpalGateway.request_payment")
-    def test_pending_payment_without_authority_blocks_retry(
+    def test_fresh_pending_payment_without_authority_blocks_retry(
         self, mock_request
     ):
         Payment.objects.create(
@@ -164,6 +165,38 @@ class InitiatePaymentTests(TestCase):
             Payment.objects.filter(order=self.order).count(),
             1,
         )
+
+    @override_settings(PAYMENT_INIT_STALE_SECONDS=60)
+    @patch("payments.services.ZarinpalGateway.request_payment")
+    def test_stale_pending_payment_without_authority_can_retry(
+        self, mock_request
+    ):
+        payment = Payment.objects.create(
+            order=self.order,
+            amount=Decimal("500000.00"),
+            authority=None,
+            status=Payment.Status.PENDING,
+        )
+        Payment.objects.filter(pk=payment.pk).update(
+            created_at=timezone.now() - timedelta(seconds=120),
+        )
+        mock_request.return_value = {
+            "authority": "A100000030",
+            "payment_url": (
+                "https://sandbox.zarinpal.com/pg/StartPay/A100000030"
+            ),
+        }
+
+        result = initiate_payment(
+            order_id=self.order.id,
+            user=self.user,
+            callback_url=self.callback_url,
+        )
+
+        payment.refresh_from_db()
+        self.assertEqual(result["payment"].id, payment.id)
+        self.assertEqual(payment.authority, "A100000030")
+        mock_request.assert_called_once()
 
     @patch("payments.services.ZarinpalGateway.request_payment")
     def test_retry_after_request_timeout_reuses_pending_payment(

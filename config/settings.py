@@ -93,6 +93,17 @@ if COUPON_RESERVATION_TTL_MINUTES <= 0:
         "COUPON_RESERVATION_TTL_MINUTES must be a positive integer."
     )
 
+# After this many seconds, a PENDING payment with no Authority is treated as
+# abandoned (crash mid start-payment) and may be retried or canceled.
+PAYMENT_INIT_STALE_SECONDS = env_int(
+    "PAYMENT_INIT_STALE_SECONDS",
+    "120",
+)
+if PAYMENT_INIT_STALE_SECONDS <= 0:
+    raise ImproperlyConfigured(
+        "PAYMENT_INIT_STALE_SECONDS must be a positive integer."
+    )
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 # Internal Compose healthchecks must send a Host already listed in
