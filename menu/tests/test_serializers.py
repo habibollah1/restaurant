@@ -968,6 +968,22 @@ class OrderCreateSerializerTest(TestCase):
 
         self.assertEqual(Order.objects.count(), 0)
 
+    def test_unorderable_food_cannot_create_order(self):
+        self.food.price = Decimal("0.00")
+        self.food.save(update_fields=["price"])
+        self.add_cart_item()
+
+        serializer = self.get_serializer()
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError) as ctx:
+            serializer.save()
+
+        self.assertIn("قابل سفارش", str(ctx.exception.detail))
+        self.assertEqual(Order.objects.count(), 0)
+        self.cart.refresh_from_db()
+        self.assertTrue(self.cart.is_active)
+
     def test_order_is_created_successfully(self):
         self.add_cart_item()
 

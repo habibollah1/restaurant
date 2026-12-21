@@ -11,6 +11,7 @@ from drf_spectacular.utils import extend_schema_field
 
 from .models import Cart, CartItem, Category, Coupon, Customer, \
         Food, Comment, Order, OrderItem
+from .cart_merge import food_is_orderable
 from .coupons import (
     attached_cart_coupon_issue,
     count_active_coupon_holds,
@@ -592,6 +593,17 @@ class OrderCreateSerializer(serializers.Serializer):
 
         if not cart_items:
             raise serializers.ValidationError('Your cart is empty.')
+
+        unorderable = [
+            item.food.name
+            for item in cart_items
+            if not food_is_orderable(item.food)
+        ]
+        if unorderable:
+            names = '، '.join(unorderable)
+            raise serializers.ValidationError(
+                f'غذاهای زیر دیگر قابل سفارش نیستند: {names}'
+            )
 
         customer = cart.customer
         address = (getattr(customer, 'address', None) or '').strip()
