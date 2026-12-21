@@ -43,7 +43,8 @@ These checks run when `DEBUG` is False.
 | `DJANGO_ENV` | Must be `development` or `production`. Production overlay sets `production`. |
 | `DJANGO_DEBUG` | Development debug flag. Ignored as True in production because `DJANGO_ENV=production` forces debug off. Default is False. |
 | `DJANGO_SECRET_KEY` | Required. Production rejects empty values, values shorter than 50 characters, `django-insecure-` prefixes, `replace-with-` prefixes, and the literals `changeme`, `secret`, and `password`. |
-| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Required and non-empty when debug is off. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames. Required and non-empty when debug is off. Include the public API host. Production does not add `localhost` automatically. |
+| `DJANGO_HEALTHCHECK_HOST` | Host header used by Production Compose healthchecks. Required when debug is off. Must match one `DJANGO_ALLOWED_HOSTS` entry, typically the public API host. Production Compose requires the variable with `${DJANGO_HEALTHCHECK_HOST:?...}` and injects the same interpolated value into Web and Nginx. Missing or empty values fail Compose processing. Django still rejects an unmatched host when debug is off. |
 
 ### Database
 
@@ -199,6 +200,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
    files when `COLLECT_STATIC=1`.
 5. After `web` is healthy, Compose starts `expire-orders` and Nginx.
    `expire-orders` is Production-only and is not published on a host port.
+   Web and Nginx healthchecks request `/foods/` and send
+   `Host: $DJANGO_HEALTHCHECK_HOST`. Both services receive that value from
+   the same required Compose interpolation. The host must already be listed
+   in `DJANGO_ALLOWED_HOSTS`. A missing, empty, or unmatched host fails
+   Production startup instead of reporting a healthy service.
 6. Nginx publishes port 80, proxies to `web:8000`, serves `/static/` and
    `/media/`, overwrites forwarded headers, and applies request limits.
 7. Gunicorn is not published on a host port in the Production overlay.

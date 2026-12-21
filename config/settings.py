@@ -95,6 +95,10 @@ if COUPON_RESERVATION_TTL_MINUTES <= 0:
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
+# Internal Compose healthchecks must send a Host already listed in
+# DJANGO_ALLOWED_HOSTS. This value is never appended automatically.
+DJANGO_HEALTHCHECK_HOST = env_str("DJANGO_HEALTHCHECK_HOST", "").strip()
+
 
 def _validate_absolute_base_url(raw_value, *, setting_name, require_https):
     """
@@ -555,6 +559,17 @@ def _validate_production_configuration():
     if not ALLOWED_HOSTS:
         raise ImproperlyConfigured(
             "DJANGO_ALLOWED_HOSTS must be set when DEBUG is False."
+        )
+
+    healthcheck_host = DJANGO_HEALTHCHECK_HOST.lower()
+    allowed_hosts = {host.lower() for host in ALLOWED_HOSTS}
+    if not healthcheck_host:
+        raise ImproperlyConfigured(
+            "DJANGO_HEALTHCHECK_HOST must be set when DEBUG is False."
+        )
+    if healthcheck_host == "*" or healthcheck_host not in allowed_hosts:
+        raise ImproperlyConfigured(
+            "DJANGO_HEALTHCHECK_HOST must be one of DJANGO_ALLOWED_HOSTS."
         )
 
     secret = str(SECRET_KEY).strip()

@@ -17,6 +17,7 @@ PRODUCTION_PROBE_ENV = {
     "DJANGO_ENV": "production",
     "DJANGO_DEBUG": "False",
     "DJANGO_ALLOWED_HOSTS": "parsian.example",
+    "DJANGO_HEALTHCHECK_HOST": "parsian.example",
     "FRONTEND_BASE_URL": "https://parsian.example",
     "PUBLIC_BACKEND_URL": "https://api.parsian.example",
     "DJANGO_SECRET_KEY": "production-settings-test-key-" + ("x" * 40),

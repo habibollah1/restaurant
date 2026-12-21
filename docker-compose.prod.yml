@@ -9,6 +9,8 @@ services:
       DJANGO_USE_X_FORWARDED_HOST: "True"
       DJANGO_NUM_PROXIES: "1"
       GUNICORN_FORWARDED_ALLOW_IPS: "*"
+      # Same required interpolation as Nginx. environment overrides env_file.
+      DJANGO_HEALTHCHECK_HOST: ${DJANGO_HEALTHCHECK_HOST:?DJANGO_HEALTHCHECK_HOST is required and must not be empty}
     ports: !override []
     expose:
       - "8000"
@@ -21,7 +23,7 @@ services:
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/foods/', timeout=4)",
+          "import os, urllib.request; host=os.environ.get('DJANGO_HEALTHCHECK_HOST','').strip();\nraise SystemExit(1) if not host else None\nreq=urllib.request.Request('http://127.0.0.1:8000/foods/', headers={'Host': host}); resp=urllib.request.urlopen(req, timeout=4); raise SystemExit(0 if resp.status == 200 else 1)",
         ]
       interval: 30s
       timeout: 5s
@@ -44,6 +46,7 @@ services:
       DJANGO_USE_X_FORWARDED_HOST: "True"
       DJANGO_NUM_PROXIES: "1"
       EXPIRE_UNPAID_ORDERS_INTERVAL_SECONDS: "300"
+      DJANGO_HEALTHCHECK_HOST: ${DJANGO_HEALTHCHECK_HOST:?DJANGO_HEALTHCHECK_HOST is required and must not be empty}
     depends_on:
       db:
         condition: service_healthy
@@ -53,6 +56,9 @@ services:
 
   nginx:
     image: nginx:1.27.5-alpine
+    environment:
+      # Same required interpolation as Web. Missing or empty values fail Compose.
+      DJANGO_HEALTHCHECK_HOST: ${DJANGO_HEALTHCHECK_HOST:?DJANGO_HEALTHCHECK_HOST is required and must not be empty}
     ports:
       - "80:80"
     volumes:
@@ -67,7 +73,11 @@ services:
       web:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/foods/"]
+      test:
+        [
+          "CMD-SHELL",
+          "test -n \"$$DJANGO_HEALTHCHECK_HOST\" && wget -qO- --header=\"Host: $$DJANGO_HEALTHCHECK_HOST\" http://127.0.0.1/foods/",
+        ]
       interval: 30s
       timeout: 5s
       retries: 5
