@@ -506,6 +506,12 @@ class OrderAPITest(TestCase):
         self.assertEqual(order.subtotal, Decimal('100.00'))
         self.assertEqual(order.discount_amount, Decimal('100.00'))
         self.assertEqual(order.total_price, Decimal('0.00'))
+        self.assertEqual(order.status, Order.STATUS_ORDER_PAID)
+        self.assertEqual(response.data['status'], Order.STATUS_ORDER_PAID)
+        usage = CouponUsage.objects.get(order=order)
+        self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
+        self.assertIsNotNone(usage.consumed_at)
+        self.assertFalse(order.payments.exists())
 
     def test_order_cannot_use_expired_coupon(self):
 

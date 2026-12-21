@@ -16,6 +16,7 @@ from .coupons import (
     customer_has_blocking_coupon_usage,
     reserve_coupon_for_order,
 )
+from .order_status import settle_free_order
 
 _DECIMAL_MONEY = serializers.DecimalField(max_digits=20, decimal_places=2)
 
@@ -618,6 +619,11 @@ class OrderCreateSerializer(serializers.Serializer):
 
         cart.is_active = False
         cart.save(update_fields=['is_active', 'updated_at'])
+
+        # Amount coupons may reduce the payable total to zero. Settle those
+        # orders here so checkout does not leave an unpaid free order.
+        if total_price <= 0:
+            order = settle_free_order(order)
 
         return order
     

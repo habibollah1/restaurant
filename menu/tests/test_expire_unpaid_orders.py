@@ -305,7 +305,7 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         self.assertEqual(fresh_usage.order_id, fresh_order.pk)
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_callback_after_expiry_cancel_does_not_mark_order_paid(
+    def test_expiry_skips_order_with_pending_payment_and_callback_can_pay(
         self,
         mock_verify,
     ):
@@ -326,15 +326,18 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
             status=Payment.Status.PENDING,
         )
 
-        self._run()
+        stdout, stderr = self._run()
         result = process_callback(payment.authority, "OK")
 
         order.refresh_from_db()
         payment.refresh_from_db()
-        self.assertEqual(result["result"], "duplicate")
-        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
-        self.assertEqual(payment.status, Payment.Status.DUPLICATE)
-        self.assertFalse(CouponUsage.objects.filter(order=order).exists())
+        self.assertIn(f"skipped order {order.pk}", stdout)
+        self.assertEqual(stderr, "")
+        self.assertEqual(result["result"], "success")
+        self.assertEqual(order.status, Order.STATUS_ORDER_PAID)
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        usage = CouponUsage.objects.get(order=order)
+        self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
 
 
 @override_settings(COUPON_RESERVATION_TTL_MINUTES=30)

@@ -4,7 +4,7 @@ import api from './api'
  * Order endpoints backed by menu.OrderViewset.
  *
  * Create body: { cart_id } (UUID of the authenticated customer's active cart).
- * Cancel: POST /orders/{id}/cancel/ — unpaid only; paid → 409.
+ * Cancel: POST /orders/{id}/cancel/ — unpaid only; paid or payment in progress → 409.
  * Direct PATCH status updates are rejected by the backend (400).
  */
 
@@ -53,7 +53,8 @@ export function getOrder(orderId, options = {}) {
 
 /**
  * POST /orders/{id}/cancel/
- * Idempotent when already canceled; 409 when not cancelable (e.g. paid).
+ * Idempotent when already canceled; 409 when not cancelable
+ * (paid, or a pending/successful payment exists).
  */
 export function cancelOrder(orderId, options = {}) {
   return api.post(

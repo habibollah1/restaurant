@@ -7,7 +7,7 @@ import Card from '../components/ui/Card'
 import { ApiError } from '../services/api'
 import { cancelOrder, getOrder } from '../services/orders'
 import { useAuthSession } from '../context/AuthSessionContext'
-import { startPayment } from '../services/payments'
+import { getPaymentStatus, startPayment } from '../services/payments'
 import { shouldCommitSessionResult, selectOrderDetailView } from '../utils/orderDetailSession'
 import {
   ORDER_STATUS_CANCELED,
@@ -100,6 +100,7 @@ function OrderDetailPage() {
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState('')
   const payingRef = useRef(false)
+  const [paymentStatus, setPaymentStatus] = useState(null)
 
   useEffect(() => {
     if (!isAuthenticated || !id) return undefined
@@ -120,6 +121,7 @@ function OrderDetailPage() {
       setCancelSuccess('')
       setRefreshWarning('')
       setPayError('')
+      setPaymentStatus(null)
 
       try {
         const payload = await getOrder(id, { signal: controller.signal })
@@ -134,9 +136,31 @@ function OrderDetailPage() {
         }
         if (String(payload?.id) !== requestedId) return
 
+        let nextPaymentStatus = 'none'
+        try {
+          const paymentPayload = await getPaymentStatus({
+            order_id: payload.id,
+            signal: controller.signal,
+          })
+          if (
+            !shouldCommitSessionResult(
+              startedSubject,
+              subjectRef.current,
+              !alive || controller.signal.aborted,
+            )
+          ) {
+            return
+          }
+          nextPaymentStatus = paymentPayload?.payment_status ?? 'none'
+        } catch {
+          // Cancel stays locked until payment status is known.
+          nextPaymentStatus = null
+        }
+
         setOrder(payload)
         setOrderSubject(startedSubject)
         setOrderVerified(true)
+        setPaymentStatus(nextPaymentStatus)
         setStatus('ready')
         setRefreshWarning('')
       } catch (error) {
@@ -153,6 +177,7 @@ function OrderDetailPage() {
         setOrder(null)
         setOrderSubject(startedSubject)
         setOrderVerified(false)
+        setPaymentStatus(null)
         setStatus('error')
         setErrorMessage(
           error instanceof ApiError && error.status === 404
@@ -190,14 +215,20 @@ function OrderDetailPage() {
   const statusMeta = getOrderStatusMeta(viewOrder?.status)
   const actionsUnlocked =
     viewVerified && viewStatus === 'ready' && viewOrder != null
+  const paymentBlocksCancel =
+    paymentStatus == null ||
+    paymentStatus === 'pending' ||
+    paymentStatus === 'success'
   const canCancel =
     actionsUnlocked &&
     order.status === ORDER_STATUS_UNPAID &&
+    !paymentBlocksCancel &&
     !canceling &&
     !paying
   const canPay =
     actionsUnlocked &&
     order.status === ORDER_STATUS_UNPAID &&
+    Number(order.total_price) > 0 &&
     !paying &&
     !canceling
 
@@ -207,7 +238,8 @@ function OrderDetailPage() {
       !order?.id ||
       payingRef.current ||
       cancelingRef.current ||
-      order.status !== ORDER_STATUS_UNPAID
+      order.status !== ORDER_STATUS_UNPAID ||
+      Number(order.total_price) <= 0
     ) {
       return
     }
@@ -292,7 +324,8 @@ function OrderDetailPage() {
       !order?.id ||
       cancelingRef.current ||
       payingRef.current ||
-      order.status !== ORDER_STATUS_UNPAID
+      order.status !== ORDER_STATUS_UNPAID ||
+      paymentBlocksCancel
     ) {
       return
     }
@@ -338,6 +371,16 @@ function OrderDetailPage() {
             setOrder(refreshed)
             setOrderSubject(startedSubject)
             setStatus('ready')
+            try {
+              const paymentPayload = await getPaymentStatus({
+                order_id: orderId,
+                signal: controller.signal,
+              })
+              if (!stillCurrent()) return
+              setPaymentStatus(paymentPayload?.payment_status ?? 'none')
+            } catch {
+              setPaymentStatus(null)
+            }
           } catch {
             // Keep previous snapshot if refresh after 409 fails.
           }
@@ -538,25 +581,34 @@ function OrderDetailPage() {
 
               {actionsUnlocked && order.status === ORDER_STATUS_UNPAID ? (
                 <div className="space-y-2">
-                  <Button
-                    type="button"
-                    className="w-full"
-                    disabled={!canPay}
-                    loading={paying}
-                    onClick={handleStartPayment}
-                  >
-                    {`پرداخت ${formatOrderMoney(order.total_price)} تومان`}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="w-full"
-                    disabled={!canCancel}
-                    loading={canceling}
-                    onClick={handleCancel}
-                  >
-                    لغو سفارش
-                  </Button>
+                  {Number(order.total_price) > 0 ? (
+                    <Button
+                      type="button"
+                      className="w-full"
+                      disabled={!canPay}
+                      loading={paying}
+                      onClick={handleStartPayment}
+                    >
+                      {`پرداخت ${formatOrderMoney(order.total_price)} تومان`}
+                    </Button>
+                  ) : null}
+                  {paymentBlocksCancel ? (
+                    <p className="text-xs leading-6 text-muted">
+                      تا وقتی پرداخت این سفارش در جریان است یا وضعیت آن مشخص
+                      نشده، امکان لغو وجود ندارد.
+                    </p>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="w-full"
+                      disabled={!canCancel}
+                      loading={canceling}
+                      onClick={handleCancel}
+                    >
+                      لغو سفارش
+                    </Button>
+                  )}
                 </div>
               ) : null}
             </Card>

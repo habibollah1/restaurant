@@ -27,8 +27,9 @@ from menu.order_status import (
     cancel_order,
     mark_order_paid,
 )
+from payments.gateways.zarinpal import ZarinpalTimeoutError
 from payments.models import Payment
-from payments.services import process_callback
+from payments.services import PaymentVerificationError, process_callback
 
 
 User = get_user_model()
@@ -125,13 +126,6 @@ class OrderCancelAPITest(TestCase):
 
     def test_repeat_cancel_is_idempotent(self):
         order = self._unpaid_order()
-        payment = Payment.objects.create(
-            order=order,
-            amount=order.total_price,
-            gateway=Payment.Gateway.ZARINPAL,
-            authority="A-CANCEL-IDEMPOTENT",
-            status=Payment.Status.PENDING,
-        )
         self.client.force_authenticate(user=self.user)
 
         first = self.client.post(f"/orders/{order.id}/cancel/")
@@ -141,9 +135,7 @@ class OrderCancelAPITest(TestCase):
         self.assertEqual(second.status_code, status.HTTP_200_OK)
         self.assertEqual(second.data["status"], Order.STATUS_ORDER_CANCELED)
         order.refresh_from_db()
-        payment.refresh_from_db()
         self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
-        self.assertEqual(payment.status, Payment.Status.PENDING)
 
     def test_cancel_releases_coupon_reservation(self):
         coupon = Coupon.objects.create(
@@ -195,7 +187,7 @@ class OrderCancelAPITest(TestCase):
         self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
         self.assertEqual(usage.order_id, order.pk)
 
-    def test_cancel_leaves_pending_payment_unchanged(self):
+    def test_cancel_rejected_while_payment_is_pending(self):
         order = self._unpaid_order()
         payment = Payment.objects.create(
             order=order,
@@ -208,10 +200,31 @@ class OrderCancelAPITest(TestCase):
 
         response = self.client.post(f"/orders/{order.id}/cancel/")
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        order.refresh_from_db()
         payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertEqual(payment.authority, "A-CANCEL-PENDING")
+
+    def test_cancel_allowed_after_failed_payment(self):
+        order = self._unpaid_order()
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            gateway=Payment.Gateway.ZARINPAL,
+            authority="A-CANCEL-FAILED",
+            status=Payment.Status.FAILED,
+        )
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(f"/orders/{order.id}/cancel/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(payment.status, Payment.Status.FAILED)
 
     def test_admin_cannot_patch_order_status_directly(self):
         order = self._unpaid_order()
@@ -316,12 +329,23 @@ class OrderCancelPaymentCallbackTest(TestCase):
             status=Payment.Status.PENDING,
         )
 
+    def test_cancel_is_rejected_while_pending_payment_exists(self):
+        with self.assertRaises(OrderNotCancelableError):
+            cancel_order(self.order.pk)
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertEqual(self.payment.status, Payment.Status.PENDING)
+
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_successful_callback_after_cancel_marks_duplicate(
+    def test_successful_callback_after_rejected_cancel_marks_order_paid(
         self,
         mock_verify,
     ):
-        cancel_order(self.order.pk)
+        with self.assertRaises(OrderNotCancelableError):
+            cancel_order(self.order.pk)
+
         mock_verify.return_value = {
             "code": 100,
             "ref_id": "REF-AFTER-CANCEL",
@@ -333,17 +357,60 @@ class OrderCancelPaymentCallbackTest(TestCase):
 
         self.order.refresh_from_db()
         self.payment.refresh_from_db()
-        self.assertEqual(result["result"], "duplicate")
-        self.assertEqual(self.payment.status, Payment.Status.DUPLICATE)
-        self.assertEqual(self.order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(result["result"], "success")
+        self.assertEqual(self.payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_PAID)
         mock_verify.assert_called_once()
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_failed_callback_after_cancel_keeps_order_canceled(
+    def test_repeated_successful_callback_after_rejected_cancel_is_idempotent(
         self,
         mock_verify,
     ):
-        cancel_order(self.order.pk)
+        mock_verify.return_value = {
+            "code": 100,
+            "ref_id": "REF-REPEAT-CANCEL",
+            "message": "ok",
+        }
+
+        with self.assertRaises(OrderNotCancelableError):
+            cancel_order(self.order.pk)
+
+        first = process_callback(self.payment.authority, "OK")
+        second = process_callback(self.payment.authority, "OK")
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(first["result"], "success")
+        self.assertEqual(second["result"], "success")
+        self.assertEqual(self.payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_PAID)
+        mock_verify.assert_called_once()
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_timeout_keeps_payment_pending_and_blocks_cancel(
+        self,
+        mock_verify,
+    ):
+        mock_verify.side_effect = ZarinpalTimeoutError("timeout")
+
+        with self.assertRaises(PaymentVerificationError):
+            process_callback(self.payment.authority, "OK")
+
+        with self.assertRaises(OrderNotCancelableError):
+            cancel_order(self.order.pk)
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.PENDING)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
+        mock_verify.assert_called_once()
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_failed_callback_then_cancel_keeps_states_consistent(
+        self,
+        mock_verify,
+    ):
         mock_verify.return_value = {
             "code": -51,
             "ref_id": None,
@@ -351,6 +418,7 @@ class OrderCancelPaymentCallbackTest(TestCase):
         }
 
         result = process_callback(self.payment.authority, "OK")
+        cancel_order(self.order.pk)
 
         self.order.refresh_from_db()
         self.payment.refresh_from_db()
@@ -358,24 +426,6 @@ class OrderCancelPaymentCallbackTest(TestCase):
         self.assertEqual(self.payment.status, Payment.Status.FAILED)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_CANCELED)
         mock_verify.assert_called_once()
-
-    @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_callback_after_cancel_still_invokes_verify(
-        self,
-        mock_verify,
-    ):
-        cancel_order(self.order.pk)
-        mock_verify.return_value = {
-            "code": -22,
-            "ref_id": None,
-            "message": "canceled",
-        }
-
-        process_callback(self.payment.authority, "NOK")
-
-        mock_verify.assert_called_once()
-        self.order.refresh_from_db()
-        self.assertEqual(self.order.status, Order.STATUS_ORDER_CANCELED)
 
 
 class OrderStatusServiceTest(TestCase):

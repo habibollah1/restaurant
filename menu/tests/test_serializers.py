@@ -1224,6 +1224,9 @@ class OrderCreateSerializerTest(TestCase):
 
         self.assertEqual(order.discount_amount, order.subtotal)
         self.assertEqual(order.total_price, Decimal("0.00"))
+        self.assertEqual(order.status, Order.STATUS_ORDER_PAID)
+        usage = CouponUsage.objects.get(order=order)
+        self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
 
     def test_inactive_coupon_is_rejected(self):
         coupon = self.create_coupon(active=False)
