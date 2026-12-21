@@ -209,6 +209,9 @@ class ProductionDocsAndHeaderTests(TestCase):
         default_conf = (BASE_DIR / "nginx" / "conf.d" / "default.conf").read_text(
             encoding="utf-8"
         )
+        location_conf = (BASE_DIR / "nginx" / "location_app.conf").read_text(
+            encoding="utf-8"
+        )
         proxy_conf = (BASE_DIR / "nginx" / "proxy_django.conf").read_text(
             encoding="utf-8"
         )
@@ -218,7 +221,8 @@ class ProductionDocsAndHeaderTests(TestCase):
 
         self.assertIn("Content-Security-Policy", default_conf)
         self.assertIn("X-Content-Type-Options", default_conf)
-        self.assertIn("limit_req zone=auth_limit", default_conf)
+        self.assertIn("include /etc/nginx/location_app.conf;", default_conf)
+        self.assertIn("limit_req zone=auth_limit", location_conf)
         self.assertIn("zone=auth_limit", nginx_conf)
         self.assertIn("proxy_set_header X-Forwarded-For $remote_addr;", proxy_conf)
         self.assertIn("proxy_set_header X-Forwarded-Proto $scheme;", proxy_conf)

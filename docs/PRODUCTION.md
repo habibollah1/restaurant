@@ -189,6 +189,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec web python 
 ## Startup order
 
 1. Put Production values in the private `.env`. Do not commit that file.
+   Required keys include `DJANGO_HEALTHCHECK_HOST`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
+   SMTP (`DJANGO_EMAIL_HOST`, user, password, `DJANGO_DEFAULT_FROM_EMAIL`),
+   live Zarinpal settings, and matching public URL/CORS origins. See the
+   checklist at the end of `.env.example`.
 2. Confirm the existing MySQL volume is the intended data volume. Do not delete
    or recreate volumes as part of a normal start.
 3. Start the Production stack with both Compose files so Gunicorn becomes
