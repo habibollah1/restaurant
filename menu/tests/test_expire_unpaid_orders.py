@@ -307,7 +307,7 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         self.assertEqual(fresh_usage.order_id, fresh_order.pk)
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_expiry_skips_order_with_pending_payment_and_callback_can_pay(
+    def test_expiry_settles_paid_pending_authority_instead_of_canceling(
         self,
         mock_verify,
     ):
@@ -329,19 +329,27 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         )
 
         stdout, stderr = self._run()
-        result = process_callback(payment.authority, "OK")
 
         order.refresh_from_db()
         payment.refresh_from_db()
-        self.assertIn(f"skipped order {order.pk}", stdout)
+        self.assertIn(
+            f"skipped order {order.pk}: settled by gateway verify",
+            stdout,
+        )
         self.assertEqual(stderr, "")
-        self.assertEqual(result["result"], "success")
         self.assertEqual(order.status, Order.STATUS_ORDER_PAID)
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
         usage = CouponUsage.objects.get(order=order)
         self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
 
-    def test_unpaid_order_without_coupon_and_pending_payment_is_not_canceled(self):
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_unpaid_order_with_unknown_pending_payment_is_not_canceled(
+        self,
+        mock_verify,
+    ):
+        from payments.gateways.zarinpal import ZarinpalTimeoutError
+
+        mock_verify.side_effect = ZarinpalTimeoutError("verify timed out")
         customer = self._customer("expire-pending-nocoupon")
         order = self._order(customer)
         self._age(order, self.frozen_now - timedelta(minutes=40))
@@ -358,7 +366,65 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         payment.refresh_from_db()
         self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
         self.assertEqual(payment.status, Payment.Status.PENDING)
-        self.assertIn(f"skipped order {order.pk}", stdout)
+        self.assertIn(
+            f"skipped order {order.pk}: pending payment outcome unknown",
+            stdout,
+        )
+        self.assertEqual(stderr, "")
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_expiry_cancels_after_failed_pending_authority(
+        self,
+        mock_verify,
+    ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "not paid",
+        }
+        customer = self._customer("expire-failed-pending")
+        coupon = self._coupon("EXPIREFAIL")
+        order = self._order(customer, coupon=coupon)
+        usage = self._reserve(coupon, customer, order)
+        self._age(order, self.frozen_now - timedelta(minutes=40))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-FAILED",
+            status=Payment.Status.PENDING,
+        )
+
+        stdout, stderr = self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+        self.assertFalse(CouponUsage.objects.filter(pk=usage.pk).exists())
+        self.assertIn(f"canceled order {order.pk}", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_expiry_cancels_authorityless_pending_and_releases_coupon(self):
+        customer = self._customer("expire-no-auth")
+        coupon = self._coupon("EXPIRENOAUTH")
+        order = self._order(customer, coupon=coupon)
+        usage = self._reserve(coupon, customer, order)
+        self._age(order, self.frozen_now - timedelta(minutes=40))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority=None,
+            status=Payment.Status.PENDING,
+        )
+
+        stdout, stderr = self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+        self.assertFalse(CouponUsage.objects.filter(pk=usage.pk).exists())
+        self.assertIn(f"canceled order {order.pk}", stdout)
         self.assertEqual(stderr, "")
 
     def test_paid_order_without_coupon_is_left_unchanged(self):
@@ -546,7 +612,7 @@ class ExpireUnpaidOrderLockTests(TransactionTestCase):
         )
 
         lock_held = Event()
-        cancel_entered = Event()
+        resolve_entered = Event()
         allow_payment = Event()
         command_finished = Event()
         command_errors = []
@@ -568,19 +634,19 @@ class ExpireUnpaidOrderLockTests(TransactionTestCase):
 
         def run_expiry():
             close_old_connections()
-            real_cancel = cancel_order
+            from payments.services import resolve_stale_pending_for_expiry as real_resolve
 
-            def cancel_after_signal(order_id):
-                cancel_entered.set()
-                return real_cancel(order_id)
+            def resolve_after_signal(order_id):
+                resolve_entered.set()
+                return real_resolve(order_id)
 
             try:
                 with patch(
                     "menu.management.commands.expire_unpaid_orders.timezone.now",
                     return_value=frozen_now,
                 ), patch(
-                    "menu.management.commands.expire_unpaid_orders.cancel_order",
-                    side_effect=cancel_after_signal,
+                    "payments.services.resolve_stale_pending_for_expiry",
+                    side_effect=resolve_after_signal,
                 ):
                     call_command(
                         "expire_unpaid_orders",
@@ -599,7 +665,7 @@ class ExpireUnpaidOrderLockTests(TransactionTestCase):
 
         worker = Thread(target=run_expiry)
         worker.start()
-        self.assertTrue(cancel_entered.wait(10))
+        self.assertTrue(resolve_entered.wait(10))
         allow_payment.set()
         holder.join(15)
         self.assertTrue(command_finished.wait(15))
@@ -609,7 +675,7 @@ class ExpireUnpaidOrderLockTests(TransactionTestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(command_errors, [])
         self.assertIn(
-            "Paid orders cannot be canceled.",
+            "settled by gateway verify",
             command_stdout.getvalue(),
         )
 

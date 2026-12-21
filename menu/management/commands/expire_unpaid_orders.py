@@ -16,12 +16,12 @@ EXPIRE_UNPAID_ORDERS_LOCK = "parsian_expire_unpaid_orders"
 
 class Command(BaseCommand):
     """
-    Cancel unpaid orders that are older than the payment TTL and have no
-    pending or successful payment.
+    Cancel unpaid orders that are older than the payment TTL.
 
-    ``cancel_order`` re-checks payment rows under lock. Reservation release
-    stays in the order-status signal. This command does not delete
-    CouponUsage rows itself and does not query the payment gateway.
+    Before cancel, pending payments are resolved: authority-less rows are
+    abandoned, and rows with an Authority are verified with Zarinpal so a
+    paid gateway session is not canceled. Reservation release stays in the
+    order-status signal. This command does not delete CouponUsage rows itself.
 
     A MySQL advisory lock keeps overlapping Production runs from canceling
     the same orders at the same time.
@@ -29,7 +29,7 @@ class Command(BaseCommand):
 
     help = (
         "Cancel unpaid orders at least COUPON_RESERVATION_TTL_MINUTES old "
-        "when no pending or successful payment exists."
+        "after resolving or abandoning stale pending payments."
     )
 
     def handle(self, *args, **options):
@@ -84,8 +84,29 @@ class Command(BaseCommand):
         skipped = 0
         errors = 0
 
+        from payments.services import resolve_stale_pending_for_expiry
+
         for order_id in order_ids:
             try:
+                pending_outcome = resolve_stale_pending_for_expiry(order_id)
+                if pending_outcome == "paid":
+                    skipped += 1
+                    message = (
+                        f"skipped order {order_id}: settled by gateway verify"
+                    )
+                    logger.info(message)
+                    self.stdout.write(message)
+                    continue
+                if pending_outcome == "blocked":
+                    skipped += 1
+                    message = (
+                        f"skipped order {order_id}: "
+                        "pending payment outcome unknown"
+                    )
+                    logger.info(message)
+                    self.stdout.write(message)
+                    continue
+
                 cancel_order(order_id)
             except OrderNotCancelableError as exc:
                 skipped += 1

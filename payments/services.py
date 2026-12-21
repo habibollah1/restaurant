@@ -547,6 +547,76 @@ def fail_authorityless_pending_payments(order_id, *, reason, force=False):
     return updated
 
 
+def resolve_stale_pending_for_expiry(order_id):
+    """
+    Prepare an aged unpaid order for cancellation by settling pending payments.
+
+    Authority-less PENDING rows are failed immediately. PENDING rows that have
+    an Authority are verified with the gateway: successful payments settle the
+    order, definitive failures are marked failed, and unknown outcomes leave
+    the row pending so expiry skips the order.
+
+    Returns:
+        "paid" when the order was settled by gateway verification
+        "ready" when no blocking pending payment remains
+        "blocked" when a pending Authority outcome is still unknown
+    """
+    with transaction.atomic():
+        try:
+            order = (
+                Order.objects
+                .select_for_update()
+                .get(pk=order_id)
+            )
+        except Order.DoesNotExist:
+            return "ready"
+
+        if order.status == Order.STATUS_ORDER_PAID:
+            return "paid"
+        if order.status != Order.STATUS_ORDER_UNPAID:
+            return "ready"
+
+        fail_authorityless_pending_payments(
+            order.pk,
+            reason="Expired before gateway authority was issued.",
+            force=True,
+        )
+
+        pending = list(
+            Payment.objects
+            .select_for_update()
+            .filter(order_id=order.pk, status=Payment.Status.PENDING)
+            .exclude(authority__isnull=True)
+            .exclude(authority="")
+            .order_by("pk")
+        )
+
+    for payment in pending:
+        try:
+            verification = _verify_with_gateway(payment, payment.authority)
+        except PaymentVerificationError:
+            return "blocked"
+
+        code = verification.get("code")
+        if code in (100, 101):
+            _finalize_successful_verification(
+                payment,
+                ref_id=verification.get("ref_id"),
+            )
+            return "paid"
+
+        message = verification.get("message") or (
+            f"Gateway verification failed. Code: {code}"
+        )
+        _mark_payment_unsuccessful(
+            payment,
+            status=Payment.Status.FAILED,
+            message=message,
+        )
+
+    return "ready"
+
+
 def initiate_payment(order_id, user, callback_url):
     payment, created = start_payment(order_id, user)
 
