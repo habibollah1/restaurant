@@ -66,6 +66,28 @@ export function login({ username, password }) {
     })
 }
 
+/** POST /auth/users/reset_password/ — always opaque; does not reveal account existence. */
+export function requestPasswordReset({ email }) {
+  return api.post(
+    '/auth/users/reset_password/',
+    { email },
+    { auth: false, skipAuthRefresh: true },
+  )
+}
+
+/** POST /auth/users/reset_password_confirm/ — uid/token from the email link. */
+export function confirmPasswordReset({ uid, token, newPassword }) {
+  return api.post(
+    '/auth/users/reset_password_confirm/',
+    {
+      uid,
+      token,
+      new_password: newPassword,
+    },
+    { auth: false, skipAuthRefresh: true },
+  )
+}
+
 export function refreshSession() {
   const refresh = getRefreshToken()
   if (!refresh) {

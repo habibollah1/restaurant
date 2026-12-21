@@ -98,6 +98,7 @@ function LoginPage() {
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const signupSuccess = Boolean(location.state?.signupSuccess)
+  const passwordResetSuccess = Boolean(location.state?.passwordResetSuccess)
 
   if (isAuthenticated) {
     return <Navigate to={returnTo} replace />
@@ -219,6 +220,12 @@ function LoginPage() {
                 </Alert>
               ) : null}
 
+              {passwordResetSuccess ? (
+                <Alert tone="success" className="mb-4">
+                  رمز عبور با موفقیت تغییر کرد. اکنون می‌توانید وارد شوید.
+                </Alert>
+              ) : null}
+
               <form
                 id="login-form"
                 name="login-form"
@@ -314,6 +321,12 @@ function LoginPage() {
                   ورود به حساب
                 </Button>
               </form>
+
+              <p className="mt-4 text-center text-sm text-muted">
+                <Link to="/password-reset" className="login-page__register">
+                  رمز عبور را فراموش کرده‌اید؟
+                </Link>
+              </p>
 
               <div className="my-6 flex items-center gap-3 text-xs text-muted">
                 <span className="h-px flex-1 bg-forest/10" />

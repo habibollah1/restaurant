@@ -13,6 +13,8 @@ import MenuPage from '../pages/MenuPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import OrderDetailPage from '../pages/OrderDetailPage'
 import OrdersPage from '../pages/OrdersPage'
+import PasswordResetConfirmPage from '../pages/PasswordResetConfirmPage'
+import PasswordResetRequestPage from '../pages/PasswordResetRequestPage'
 import PaymentResultPage from '../pages/PaymentResultPage'
 import ProfilePage from '../pages/ProfilePage'
 import RegisterPage from '../pages/RegisterPage'
@@ -40,6 +42,11 @@ function AppRoutes() {
       <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="password-reset" element={<PasswordResetRequestPage />} />
+        <Route
+          path="password-reset/:uid/:token"
+          element={<PasswordResetConfirmPage />}
+        />
       </Route>
 
       <Route element={<MainLayout />}>

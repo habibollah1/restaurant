@@ -457,11 +457,16 @@ SIMPLE_JWT = {
     'BLACKLIST_AFTER_ROTATION': True,
 }
 
+_frontend_origin = urlparse(FRONTEND_BASE_URL)
+
 DJOSER = {
     'SERIALIZERS': {
         'user_create': 'core.serializers.UserCreateSerializer',
         'current_user': 'core.serializers.UserSerializer',
     },
+    # Absolute email links target the SPA origin, not the API host.
+    'EMAIL_FRONTEND_PROTOCOL': _frontend_origin.scheme or 'http',
+    'EMAIL_FRONTEND_DOMAIN': _frontend_origin.netloc,
     'PASSWORD_RESET_CONFIRM_URL': 'password-reset/{uid}/{token}',
     'PASSWORD_RESET_SHOW_EMAIL_NOT_FOUND': False,
     'PASSWORD_CHANGED_EMAIL_CONFIRMATION': False,
