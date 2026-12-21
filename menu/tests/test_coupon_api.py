@@ -195,4 +195,35 @@ class CouponAPITest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("discount_type", response.data)
-''
+
+    def test_admin_create_rejects_percent_over_100(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            "/coupons/",
+            {
+                "discount": "150.00",
+                "discount_type": "percent",
+                "expiration_date": self.future_expiration_date(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("discount", response.data)
+
+    def test_admin_can_create_amount_coupon_over_100(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            "/coupons/",
+            {
+                "discount": "150.00",
+                "discount_type": "amount",
+                "expiration_date": self.future_expiration_date(),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["discount"], "150.00")

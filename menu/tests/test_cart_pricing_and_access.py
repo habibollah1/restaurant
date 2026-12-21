@@ -74,6 +74,21 @@ class CartPricingAndCouponDisplayTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         return serializer.save()
 
+    def test_percent_coupon_above_100_is_clamped_for_display_and_checkout(self):
+        # Legacy / direct DB rows may exceed 100%; runtime must clamp.
+        coupon = self._coupon(code='OVER100', discount=Decimal('150.00'))
+        cart = self._cart_with_item()
+        cart.coupon = coupon
+        cart.save(update_fields=['coupon'])
+
+        data = CartSerializer(cart).data
+        self.assertEqual(data['discount_amount'], Decimal('100.00'))
+        self.assertEqual(data['total_price'], Decimal('0'))
+
+        order = self._checkout(cart)
+        self.assertEqual(order.discount_amount, Decimal('100.00'))
+        self.assertEqual(order.total_price, Decimal('0'))
+
     def test_fractional_cart_total_rounds_half_up_like_checkout(self):
         food = Food.objects.create(
             category=self.category,

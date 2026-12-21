@@ -81,6 +81,12 @@ def reserve_coupon_for_order(coupon, customer, order):
     """
     locked_coupon = Coupon.objects.select_for_update().get(pk=coupon.pk)
 
+    now = timezone.now()
+    if not locked_coupon.active:
+        raise ValidationError("This coupon is no longer active.")
+    if locked_coupon.start_date > now or locked_coupon.expiration_date < now:
+        raise ValidationError("This coupon is expired or not yet active.")
+
     existing = (
         CouponUsage.objects
         .select_for_update()

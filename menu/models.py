@@ -91,7 +91,11 @@ class Coupon(models.Model):
         (DISCOUNT_AMOUNT, 'Fixed Amount'),
 ]
     code = models.CharField(max_length=100, db_index=True, unique=True, blank=True)
-    discount = models.DecimalField(max_digits=20, decimal_places=2)
+    discount = models.DecimalField(
+        max_digits=20,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.00'))],
+    )
     discount_type = models.CharField(max_length=100, choices=DISCOUNT_TYPES)
     start_date = models.DateTimeField(default=timezone.now)
     expiration_date = models.DateTimeField()

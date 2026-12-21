@@ -186,6 +186,34 @@ class CouponLifecycleUnitTests(TestCase):
                 self.coupon, self.customer, other_order
             )
 
+    def test_reserve_rejects_inactive_coupon_under_lock(self):
+        self.coupon.active = False
+        self.coupon.save(update_fields=["active"])
+
+        with self.assertRaises(ValidationError) as ctx:
+            reserve_coupon_for_order(
+                self.coupon, self.customer, self.order
+            )
+
+        self.assertIn("no longer active", str(ctx.exception.detail))
+        self.assertFalse(
+            CouponUsage.objects.filter(coupon=self.coupon).exists()
+        )
+
+    def test_reserve_rejects_expired_coupon_under_lock(self):
+        self.coupon.expiration_date = timezone.now() - timezone.timedelta(days=1)
+        self.coupon.save(update_fields=["expiration_date"])
+
+        with self.assertRaises(ValidationError) as ctx:
+            reserve_coupon_for_order(
+                self.coupon, self.customer, self.order
+            )
+
+        self.assertIn("expired", str(ctx.exception.detail).lower())
+        self.assertFalse(
+            CouponUsage.objects.filter(coupon=self.coupon).exists()
+        )
+
 
 class CouponCheckoutReservationTests(TestCase):
 

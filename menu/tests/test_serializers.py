@@ -1693,6 +1693,30 @@ class CouponSerializerTest(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("expiration_date", serializer.errors)
 
+    def test_coupon_serializer_rejects_percent_over_100(self):
+        serializer = CouponSerializer(
+            data={
+                "discount": "150.00",
+                "discount_type": "percent",
+                "expiration_date": timezone.now() + timezone.timedelta(days=7),
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("discount", serializer.errors)
+
+    def test_coupon_serializer_rejects_negative_discount(self):
+        serializer = CouponSerializer(
+            data={
+                "discount": "-5.00",
+                "discount_type": "amount",
+                "expiration_date": timezone.now() + timezone.timedelta(days=7),
+            }
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("discount", serializer.errors)
+
 class CommentSerializerTest(TestCase):
 
     def setUp(self):

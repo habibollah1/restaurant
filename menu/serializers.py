@@ -49,6 +49,29 @@ class CouponSerializer(serializers.ModelSerializer):
         'max_usage',
     ]
 
+    def validate(self, attrs):
+        discount = attrs.get(
+            'discount',
+            getattr(self.instance, 'discount', None),
+        )
+        discount_type = attrs.get(
+            'discount_type',
+            getattr(self.instance, 'discount_type', None),
+        )
+        if (
+            discount is not None
+            and discount_type == Coupon.DISCOUNT_PERCENT
+            and discount > Decimal('100')
+        ):
+            raise serializers.ValidationError({
+                'discount': 'Percentage discounts cannot exceed 100.',
+            })
+        if discount is not None and discount < Decimal('0.00'):
+            raise serializers.ValidationError({
+                'discount': 'Discount cannot be negative.',
+            })
+        return attrs
+
 
 class ApplyCouponSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=100)
@@ -419,9 +442,10 @@ class CartSerializer(serializers.ModelSerializer):
         coupon = cart.coupon
 
         if coupon.discount_type == Coupon.DISCOUNT_PERCENT:
-            return (subtotal * coupon.discount / Decimal('100')).quantize(Decimal('0.01'))
+            percent = min(coupon.discount, Decimal('100'))
+            return (subtotal * percent / Decimal('100')).quantize(Decimal('0.01'))
         else:  # amount
-            return min(coupon.discount, subtotal)
+            return min(max(coupon.discount, Decimal('0.00')), subtotal)
 
     @extend_schema_field(_DECIMAL_MONEY)
     def get_total_price(self, cart):
@@ -606,11 +630,12 @@ class OrderCreateSerializer(serializers.Serializer):
                     raise serializers.ValidationError('ظرفیت کوپن پر شده است.')
 
             if coupon.discount_type == Coupon.DISCOUNT_PERCENT:
+                percent = min(coupon.discount, Decimal('100'))
                 discount_amount = (
-                    subtotal * coupon.discount / Decimal('100')
+                    subtotal * percent / Decimal('100')
                 ).quantize(Decimal('0.01'))
             else:
-                discount_amount = min(coupon.discount, subtotal)
+                discount_amount = min(max(coupon.discount, Decimal('0.00')), subtotal)
 
         # Financial rule: payable total is whole tomans (ROUND_HALF_UP).
         total_price = round_order_total_toman(
