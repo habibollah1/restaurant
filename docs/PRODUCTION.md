@@ -196,8 +196,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 4. Compose starts `db`, then `web`. The Production web service runs
-   `gunicorn --config /code/gunicorn.conf.py`. The entrypoint collects static
-   files when `COLLECT_STATIC=1`.
+   `gunicorn --config /code/gunicorn.conf.py`. The entrypoint runs
+   `migrate --noinput` when `RUN_MIGRATIONS=1` (Production web default), then
+   collects static files when `COLLECT_STATIC=1`. The `expire-orders` worker
+   sets `RUN_MIGRATIONS=0` so it does not race schema updates.
 5. After `web` is healthy, Compose starts `expire-orders` and Nginx.
    `expire-orders` is Production-only and is not published on a host port.
    Web and Nginx healthchecks request `/foods/` and send

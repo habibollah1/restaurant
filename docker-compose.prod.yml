@@ -5,6 +5,7 @@ services:
       DJANGO_ENV: production
       DJANGO_DEBUG: "False"
       COLLECT_STATIC: "1"
+      RUN_MIGRATIONS: "1"
       DJANGO_SECURE_PROXY_SSL_HEADER: HTTP_X_FORWARDED_PROTO,https
       DJANGO_USE_X_FORWARDED_HOST: "True"
       DJANGO_NUM_PROXIES: "1"
@@ -42,6 +43,7 @@ services:
       DJANGO_ENV: production
       DJANGO_DEBUG: "False"
       COLLECT_STATIC: "0"
+      RUN_MIGRATIONS: "0"
       DJANGO_SECURE_PROXY_SSL_HEADER: HTTP_X_FORWARDED_PROTO,https
       DJANGO_USE_X_FORWARDED_HOST: "True"
       DJANGO_NUM_PROXIES: "1"
