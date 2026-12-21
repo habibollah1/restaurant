@@ -20,6 +20,7 @@ class UserRegistrationAPITest(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        cache.clear()
 
     def get_future_expiration_date(self):
         from django.utils import timezone

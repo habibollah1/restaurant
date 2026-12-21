@@ -154,12 +154,21 @@ class PaymentCallbackTests(TestCase):
         self.assertEqual(self.payment.status, Payment.Status.CANCELED)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
         self.assertEqual(result["result"], "canceled")
+        mock_verify.assert_called_once_with(
+            amount_toman=Decimal("500000.00"),
+            authority="A100000001",
+        )
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_nok_does_not_call_verify_and_cancels_payment(
+    def test_nok_verifies_with_stored_amount_before_cancel(
         self,
         mock_verify,
     ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "Payment canceled by user",
+        }
         result = process_callback(
             authority=self.payment.authority,
             gateway_status="NOK",
@@ -168,17 +177,25 @@ class PaymentCallbackTests(TestCase):
         self.payment.refresh_from_db()
         self.order.refresh_from_db()
 
-        mock_verify.assert_not_called()
+        mock_verify.assert_called_once_with(
+            amount_toman=self.payment.amount,
+            authority="A100000001",
+        )
         self.assertEqual(self.payment.status, Payment.Status.CANCELED)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
         self.assertIsNone(self.payment.ref_id)
         self.assertEqual(result["result"], "canceled")
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
-    def test_repeated_nok_callback_stays_canceled_without_verify(
+    def test_repeated_nok_callback_stays_canceled_after_verify(
         self,
         mock_verify,
     ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "Payment canceled by user",
+        }
         first = process_callback(
             authority=self.payment.authority,
             gateway_status="NOK",
@@ -191,12 +208,62 @@ class PaymentCallbackTests(TestCase):
         self.payment.refresh_from_db()
         self.order.refresh_from_db()
 
-        mock_verify.assert_not_called()
+        self.assertEqual(mock_verify.call_count, 2)
         self.assertEqual(first["result"], "canceled")
         self.assertEqual(second["result"], "canceled")
         self.assertEqual(self.payment.status, Payment.Status.CANCELED)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
         self.assertIsNone(self.payment.ref_id)
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_nok_cannot_cancel_a_verified_success(
+        self,
+        mock_verify,
+    ):
+        mock_verify.return_value = {
+            "code": 100,
+            "ref_id": "888000888",
+            "message": "Payment successful",
+        }
+
+        result = process_callback(
+            authority=self.payment.authority,
+            gateway_status="NOK",
+        )
+
+        self.payment.refresh_from_db()
+        self.order.refresh_from_db()
+
+        mock_verify.assert_called_once_with(
+            amount_toman=Decimal("500000.00"),
+            authority="A100000001",
+        )
+        self.assertEqual(result["result"], "success")
+        self.assertEqual(self.payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_PAID)
+        self.assertEqual(self.payment.ref_id, "888000888")
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_unverified_nok_does_not_mark_order_paid(
+        self,
+        mock_verify,
+    ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "not paid",
+        }
+
+        process_callback(
+            authority=self.payment.authority,
+            gateway_status="NOK",
+        )
+
+        self.payment.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.CANCELED)
+        self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertNotEqual(self.order.status, Order.STATUS_ORDER_PAID)
 
     @patch("payments.services.ZarinpalGateway.verify_payment")
     def test_nok_after_success_does_not_cancel_or_verify(
@@ -228,11 +295,16 @@ class PaymentCallbackTests(TestCase):
         self,
         mock_verify,
     ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "Payment canceled by user",
+        }
         canceled = process_callback(
             authority=self.payment.authority,
             gateway_status="NOK",
         )
-        mock_verify.assert_not_called()
+        mock_verify.assert_called_once()
         self.assertEqual(canceled["result"], "canceled")
 
         mock_verify.return_value = {
@@ -247,7 +319,7 @@ class PaymentCallbackTests(TestCase):
 
         self.payment.refresh_from_db()
         self.order.refresh_from_db()
-        mock_verify.assert_called_once()
+        self.assertEqual(mock_verify.call_count, 2)
         self.assertEqual(recovered["result"], "success")
         self.assertEqual(self.payment.status, Payment.Status.SUCCESS)
         self.assertEqual(self.payment.ref_id, "777000777")
@@ -521,6 +593,11 @@ class PaymentCallbackTests(TestCase):
         mock_verify,
         mock_request,
     ):
+        mock_verify.return_value = {
+            "code": -51,
+            "ref_id": None,
+            "message": "Payment canceled by user",
+        }
         canceled = process_callback(
             authority=self.payment.authority,
             gateway_status="NOK",
@@ -531,7 +608,7 @@ class PaymentCallbackTests(TestCase):
         self.assertEqual(canceled["result"], "canceled")
         self.assertEqual(self.payment.status, Payment.Status.CANCELED)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
-        mock_verify.assert_not_called()
+        mock_verify.assert_called_once()
 
         mock_request.return_value = {
             "authority": "A100000099",

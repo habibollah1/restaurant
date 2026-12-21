@@ -5,7 +5,7 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import BasePermission
 
 # Register OpenAPI auth extensions (JWT header scheme).
 import config.schema  # noqa: F401
@@ -13,18 +13,32 @@ import config.schema  # noqa: F401
 admin.site.site_header = 'Menu'
 
 
+class SchemaAccessPermission(BasePermission):
+    """Keep schema/docs public in development and staff-only in production."""
+
+    def has_permission(self, request, view):
+        if settings.DEBUG:
+            return True
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_staff
+        )
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path(
         'api/schema/',
-        SpectacularAPIView.as_view(permission_classes=[AllowAny]),
+        SpectacularAPIView.as_view(permission_classes=[SchemaAccessPermission]),
         name='schema',
     ),
     path(
         'api/docs/',
         SpectacularSwaggerView.as_view(
             url_name='schema',
-            permission_classes=[AllowAny],
+            permission_classes=[SchemaAccessPermission],
         ),
         name='swagger-ui',
     ),

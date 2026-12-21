@@ -67,6 +67,16 @@ SECRET_KEY = env_str("DJANGO_SECRET_KEY", required=True)
 
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
+# development keeps the existing DEBUG-driven behavior.
+# production always runs with DEBUG disabled, even if DJANGO_DEBUG is left true.
+DJANGO_ENV = env_str("DJANGO_ENV", "development").strip().lower()
+if DJANGO_ENV not in {"development", "production"}:
+    raise ImproperlyConfigured(
+        "DJANGO_ENV must be either development or production."
+    )
+if DJANGO_ENV == "production":
+    DEBUG = False
+
 # Zarinpal payment gateway settings
 ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
 ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
@@ -164,9 +174,15 @@ PUBLIC_BACKEND_URL = _load_absolute_base_url(
 
 # Environment-controlled production/security settings.
 # Safe defaults keep local development working.
+# HTTPS redirect and Secure cookies stay off until a real certificate exists.
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", False)
 CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", False)
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = False
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+X_FRAME_OPTIONS = "DENY"
 
 SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", "0")
 if SECURE_HSTS_SECONDS < 0:
@@ -348,6 +364,18 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 INTERNAL_IPS = ['127.0.0.1', ]
 import socket
 
+# LocMem is process-local. Production currently runs multiple Gunicorn
+# workers, so DRF throttle counters are not shared across workers.
+# A shared cache such as Redis is required before throttle limits can be
+# treated as cluster-wide. Do not switch backends without an explicit
+# architecture decision.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "parsian-local",
+    }
+}
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -424,7 +452,36 @@ DJOSER = {
         'current_user': 'core.serializers.UserSerializer',
     },
     'PASSWORD_RESET_CONFIRM_URL': 'password-reset/{uid}/{token}',
+    'PASSWORD_RESET_SHOW_EMAIL_NOT_FOUND': False,
+    'PASSWORD_CHANGED_EMAIL_CONFIRMATION': False,
 }
+
+# Development keeps console email so local work never depends on SMTP.
+# Production uses SMTP and is validated below when DEBUG is False.
+if DEBUG:
+    EMAIL_BACKEND = env_str(
+        "DJANGO_EMAIL_BACKEND",
+        "django.core.mail.backends.console.EmailBackend",
+    )
+    DEFAULT_FROM_EMAIL = env_str(
+        "DJANGO_DEFAULT_FROM_EMAIL",
+        "webmaster@localhost",
+    )
+else:
+    EMAIL_BACKEND = env_str(
+        "DJANGO_EMAIL_BACKEND",
+        "django.core.mail.backends.smtp.EmailBackend",
+    )
+    DEFAULT_FROM_EMAIL = env_str("DJANGO_DEFAULT_FROM_EMAIL", "")
+
+EMAIL_HOST = env_str("DJANGO_EMAIL_HOST", "")
+EMAIL_PORT = env_int("DJANGO_EMAIL_PORT", "587")
+EMAIL_HOST_USER = env_str("DJANGO_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env_str("DJANGO_EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("DJANGO_EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("DJANGO_EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = env_int("DJANGO_EMAIL_TIMEOUT", "10")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Restaurant API',
@@ -482,3 +539,147 @@ LOGGING = {
         },
     },
 }
+
+
+def _validate_production_configuration():
+    """Refuse to start an insecure process when DEBUG is disabled."""
+    if DEBUG:
+        return
+
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOWED_HOSTS must be set when DEBUG is False."
+        )
+
+    secret = str(SECRET_KEY).strip()
+    lowered = secret.lower()
+    insecure = (
+        len(secret) < 50
+        or lowered.startswith("django-insecure-")
+        or lowered.startswith("replace-with-")
+        or lowered in {"changeme", "secret", "password"}
+    )
+    if insecure:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY is missing or not valid for production."
+        )
+
+    if "debug_toolbar" in INSTALLED_APPS:
+        raise ImproperlyConfigured(
+            "Debug toolbar must not be enabled when DEBUG is False."
+        )
+
+    sandbox_raw = os.getenv("ZARINPAL_SANDBOX")
+    if sandbox_raw is None or str(sandbox_raw).strip() == "":
+        raise ImproperlyConfigured(
+            "ZARINPAL_SANDBOX must be set explicitly when DEBUG is False."
+        )
+    if ZARINPAL_SANDBOX:
+        raise ImproperlyConfigured(
+            "ZARINPAL_SANDBOX must be False when DEBUG is False."
+        )
+    if not str(ZARINPAL_MERCHANT_ID).strip():
+        raise ImproperlyConfigured(
+            "ZARINPAL_MERCHANT_ID must be set when DEBUG is False."
+        )
+
+    if not CSRF_TRUSTED_ORIGINS:
+        raise ImproperlyConfigured(
+            "DJANGO_CSRF_TRUSTED_ORIGINS must be set when DEBUG is False."
+        )
+    _validate_https_origins(
+        CSRF_TRUSTED_ORIGINS,
+        setting_name="DJANGO_CSRF_TRUSTED_ORIGINS",
+    )
+
+    if not CORS_ALLOWED_ORIGINS:
+        raise ImproperlyConfigured(
+            "DJANGO_CORS_ALLOWED_ORIGINS must be set when DEBUG is False."
+        )
+    if any(origin == "*" for origin in CORS_ALLOWED_ORIGINS):
+        raise ImproperlyConfigured(
+            "DJANGO_CORS_ALLOWED_ORIGINS must not contain '*'."
+        )
+    _validate_https_origins(
+        CORS_ALLOWED_ORIGINS,
+        setting_name="DJANGO_CORS_ALLOWED_ORIGINS",
+    )
+
+    if not SECURE_PROXY_SSL_HEADER:
+        raise ImproperlyConfigured(
+            "DJANGO_SECURE_PROXY_SSL_HEADER must be set when DEBUG is False."
+        )
+
+    if REST_FRAMEWORK.get("NUM_PROXIES", 0) < 1:
+        raise ImproperlyConfigured(
+            "DJANGO_NUM_PROXIES must be at least 1 when DEBUG is False."
+        )
+
+    if not SECURE_CONTENT_TYPE_NOSNIFF:
+        raise ImproperlyConfigured(
+            "SECURE_CONTENT_TYPE_NOSNIFF must stay enabled when DEBUG is False."
+        )
+    if not str(SECURE_REFERRER_POLICY).strip():
+        raise ImproperlyConfigured(
+            "SECURE_REFERRER_POLICY must be set when DEBUG is False."
+        )
+
+    if SECURE_SSL_REDIRECT:
+        if not SESSION_COOKIE_SECURE or not CSRF_COOKIE_SECURE:
+            raise ImproperlyConfigured(
+                "Secure session and CSRF cookies are required when "
+                "DJANGO_SECURE_SSL_REDIRECT is enabled."
+            )
+        if SECURE_HSTS_SECONDS <= 0:
+            raise ImproperlyConfigured(
+                "DJANGO_SECURE_HSTS_SECONDS must be positive when "
+                "HTTPS redirect is enabled."
+            )
+    else:
+        if SESSION_COOKIE_SECURE or CSRF_COOKIE_SECURE:
+            raise ImproperlyConfigured(
+                "Secure cookies require HTTPS. Enable "
+                "DJANGO_SECURE_SSL_REDIRECT before setting cookie Secure flags."
+            )
+        if SECURE_HSTS_SECONDS > 0:
+            raise ImproperlyConfigured(
+                "HSTS requires HTTPS. Leave DJANGO_SECURE_HSTS_SECONDS at 0 "
+                "until a certificate is installed."
+            )
+
+    if EMAIL_USE_TLS and EMAIL_USE_SSL:
+        raise ImproperlyConfigured(
+            "DJANGO_EMAIL_USE_TLS and DJANGO_EMAIL_USE_SSL cannot both be True."
+        )
+    if EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+        raise ImproperlyConfigured(
+            "Production email must use the SMTP backend."
+        )
+    if not str(EMAIL_HOST).strip():
+        raise ImproperlyConfigured(
+            "DJANGO_EMAIL_HOST must be set when DEBUG is False."
+        )
+    if not str(DEFAULT_FROM_EMAIL).strip():
+        raise ImproperlyConfigured(
+            "DJANGO_DEFAULT_FROM_EMAIL must be set when DEBUG is False."
+        )
+    if not str(EMAIL_HOST_USER).strip() or not str(EMAIL_HOST_PASSWORD).strip():
+        raise ImproperlyConfigured(
+            "SMTP credentials must be set when DEBUG is False."
+        )
+
+
+def _validate_https_origins(origins, *, setting_name):
+    for origin in origins:
+        parsed = urlparse(origin)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ImproperlyConfigured(
+                f"{setting_name} must contain https origins when DEBUG is False."
+            )
+        if parsed.username is not None or parsed.password is not None:
+            raise ImproperlyConfigured(
+                f"{setting_name} must not contain userinfo credentials."
+            )
+
+
+_validate_production_configuration()

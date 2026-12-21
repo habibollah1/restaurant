@@ -556,20 +556,11 @@ def process_callback(authority, gateway_status):
             ),
         }
 
-    # Official Zarinpal guide: Status=NOK means the buyer canceled or the
-    # payment failed. Do not call verify. A repeated NOK is idempotent.
-    # Status=OK still verifies, including a late confirmation after a
-    # local failed/canceled row, so an orphaned success can be recovered.
-    if gateway_status == "NOK":
-        return _mark_payment_unsuccessful(
-            payment,
-            status=Payment.Status.CANCELED,
-            message=(
-                "Gateway reported Status=NOK. "
-                "The payment was not verified."
-            ),
-        )
-
+    # Query Status is a browser hint only. Anyone who knows Authority can
+    # replay the callback, so Payment/Order state changes only after
+    # Zarinpal verify using the amount stored on the Payment row.
+    # A late confirmation after a local failed/canceled row is recovered
+    # when verify returns 100/101.
     if payment.status not in (
         Payment.Status.PENDING,
         Payment.Status.FAILED,

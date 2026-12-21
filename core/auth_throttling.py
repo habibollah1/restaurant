@@ -1,4 +1,7 @@
+from django.contrib.auth import get_user_model
+from djoser import utils as djoser_utils
 from djoser.views import UserViewSet
+from rest_framework.decorators import action
 from rest_framework.throttling import ScopedRateThrottle
 
 from rest_framework_simplejwt.views import (
@@ -7,6 +10,8 @@ from rest_framework_simplejwt.views import (
     TokenVerifyView,
     TokenBlacklistView,
 )
+
+from .jwt_security import blacklist_refresh_tokens_for_user
 
 
 class ThrottledUserViewSet(UserViewSet):
@@ -38,6 +43,31 @@ class ThrottledUserViewSet(UserViewSet):
             throttles.append(ScopedRateThrottle())
 
         return throttles
+
+    @action(["post"], detail=False)
+    def set_password(self, request, *args, **kwargs):
+        response = super().set_password(request, *args, **kwargs)
+        if response.status_code < 400:
+            blacklist_refresh_tokens_for_user(request.user)
+        return response
+
+    @action(["post"], detail=False)
+    def reset_password_confirm(self, request, *args, **kwargs):
+        response = super().reset_password_confirm(request, *args, **kwargs)
+        if response.status_code < 400:
+            user = self._user_from_reset_uid(request.data.get("uid"))
+            blacklist_refresh_tokens_for_user(user)
+        return response
+
+    @staticmethod
+    def _user_from_reset_uid(uid):
+        if not uid:
+            return None
+        try:
+            user_id = djoser_utils.decode_uid(uid)
+            return get_user_model().objects.filter(pk=user_id).first()
+        except (TypeError, ValueError, OverflowError):
+            return None
 
 
 class ScopedJWTThrottleMixin:
