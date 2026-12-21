@@ -179,3 +179,53 @@ export function applyCoupon(cartId, { code }, options = {}) {
     },
   )
 }
+
+/**
+ * POST /carts/merge/ — JWT plus the guest cart token.
+ * The cart id is only a consistency check; ownership is the token.
+ */
+export function mergeGuestCart({ id, token }, options = {}) {
+  return api.post(
+    '/carts/merge/',
+    id ? { cart_id: id } : {},
+    {
+      auth: true,
+      headers: {
+        'X-Cart-Token': token,
+      },
+      ...options,
+    },
+  )
+}
+
+let guestMergeInFlight = null
+let pendingMergeNotices = []
+
+export function takeMergeNotices() {
+  const notices = pendingMergeNotices
+  pendingMergeNotices = []
+  return notices
+}
+
+/**
+ * Merge the stored guest cart once. Concurrent callers share the same request.
+ * The guest session is cleared only after the backend accepts the merge.
+ */
+export async function mergeStoredGuestCart() {
+  const stored = getStoredGuestCart()
+  if (!stored) return null
+
+  if (guestMergeInFlight) return guestMergeInFlight
+
+  guestMergeInFlight = mergeGuestCart(stored)
+    .then((result) => {
+      clearGuestCartSession()
+      pendingMergeNotices = Array.isArray(result?.notices) ? result.notices : []
+      return result
+    })
+    .finally(() => {
+      guestMergeInFlight = null
+    })
+
+  return guestMergeInFlight
+}

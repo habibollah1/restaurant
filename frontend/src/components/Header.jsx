@@ -9,8 +9,8 @@ import { getCurrentUser, logout } from '../services/auth'
 const navItems = [
   { to: '/', label: 'صفحه اصلی', end: true, type: 'nav' },
   { to: '/menu', label: 'منو', type: 'nav' },
+  { to: '/categories', label: 'دسته بندی', type: 'nav' },
   { hash: '#footer-about', label: 'درباره ما', type: 'hash' },
-  { hash: '#footer-terms', label: 'قوانین و مقررات', type: 'hash' },
   { hash: '#contact', label: 'تماس با ما', type: 'hash' },
 ]
 

@@ -9,7 +9,14 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/categories': API_PROXY_TARGET,
+      '/categories': {
+        target: API_PROXY_TARGET,
+        bypass(req) {
+          if (req.headers.accept?.includes('text/html')) {
+            return '/index.html'
+          }
+        },
+      },
       '/foods': API_PROXY_TARGET,
       '/auth': API_PROXY_TARGET,
       '/payments': API_PROXY_TARGET,

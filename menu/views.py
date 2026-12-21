@@ -13,6 +13,7 @@ from django.db import transaction
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem, CouponUsage
+from .cart_merge import GuestCartMergeError, merge_guest_cart
 from .order_status import OrderNotCancelableError, cancel_order
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
@@ -68,7 +69,7 @@ class FoodViewSet(ModelViewSet):
             return FoodWriteSerializer
 
         return FoodDetailSerializer
-    
+
 
 @extend_schema_view(
     list=extend_schema(auth=[]),
@@ -104,7 +105,7 @@ class CategoryViewSet(ModelViewSet):
 
         category.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-     
+
 
 class CouponViewSet(ModelViewSet):
     queryset = Coupon.objects.all()
@@ -272,6 +273,8 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
     def get_permissions(self):
         if self.action == 'create':
             return [AllowAny()]
+        if self.action == 'merge':
+            return [IsAuthenticated()]
         return [IsCartOwnerOrGuest()]
 
     def get_throttles(self):
@@ -379,7 +382,51 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
             ).data,
             status=status.HTTP_200_OK
         )
-    
+
+    @extend_schema(
+        summary="Merge guest cart into the authenticated cart",
+        description=(
+            "Moves the guest cart identified by `X-Cart-Token` into the "
+            "logged-in customer's active cart. The cart UUID alone is not "
+            "enough to claim a guest cart. Repeating the request after a "
+            "successful merge does not add the quantities again."
+        ),
+        parameters=[GUEST_CART_TOKEN_PARAMETER],
+        responses={200: CartSerializer},
+    )
+    @action(detail=False, methods=['POST'])
+    def merge(self, request):
+        guest_token = request.headers.get('X-Cart-Token')
+        cart_id = request.data.get('cart_id') if isinstance(request.data, dict) else None
+
+        try:
+            result = merge_guest_cart(
+                user=request.user,
+                guest_token=guest_token,
+                cart_id=cart_id,
+            )
+        except GuestCartMergeError as exc:
+            return Response(
+                {'detail': exc.message},
+                status=exc.status_code,
+            )
+
+        cart = Cart.objects.prefetch_related('items__food').get(
+            pk=result['cart'].pk
+        )
+        return Response(
+            {
+                'cart': CartSerializer(
+                    cart,
+                    context={'request': request},
+                ).data,
+                'merged': not result['already_merged'],
+                'already_merged': result['already_merged'],
+                'notices': result['notices'],
+            },
+            status=status.HTTP_200_OK,
+        )
+
 
 @extend_schema_view(
     list=extend_schema(
@@ -464,7 +511,7 @@ class CartItemViewSet(ModelViewSet):
         context['cart_pk'] = self.kwargs['cart_pk']
         context['request'] = self.request
         return context
-    
+
 
 @extend_schema_view(
     create=extend_schema(
@@ -516,8 +563,8 @@ class OrderViewset(ModelViewSet):
         queryset = Order.objects.select_related('coupon').prefetch_related(
             Prefetch('items', OrderItem.objects.select_related('food'))
         ).select_related('customer__user').all()
-        
-        
+
+
         if self.request.user.is_staff:
             return queryset.select_related('customer__user')
         return queryset.filter(customer__user_id=self.request.user.id)

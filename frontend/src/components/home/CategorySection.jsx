@@ -11,6 +11,7 @@ function CategorySection({
   onRetry,
   overlap = false,
   showShowcase = false,
+  hideHeading = false,
 }) {
   const chips = showShowcase ? buildHomeCategoryChips(categories) : categories
 
@@ -21,7 +22,7 @@ function CategorySection({
         overlap ? 'relative z-10 -mt-7 pb-2 md:-mt-9' : 'pb-2 md:pb-4',
       ].join(' ')}
     >
-      {overlap ? null : (
+      {overlap || hideHeading ? null : (
         <div className="mb-4 flex items-end justify-between gap-3">
           <div>
             <p className="text-sm font-medium text-primary">دسته‌بندی</p>

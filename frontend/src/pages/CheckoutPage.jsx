@@ -10,6 +10,7 @@ import { ApiError } from '../services/api'
 import { getMyCustomer } from '../services/customers'
 import { useAuthSession } from '../context/AuthSessionContext'
 import { createOrder } from '../services/orders'
+import { formatCartMergeNotices } from '../utils/cartMergeNotice'
 import { formatToman } from '../utils/formatMoney'
 import { mapCartItemVisual } from '../utils/menuDisplay'
 
@@ -40,6 +41,8 @@ function CheckoutPage() {
     status: cartStatus,
     errorMessage: cartErrorMessage,
     isEmpty,
+    mergeNotices,
+    clearMergeNotices,
     refreshCart,
   } = useCart()
 
@@ -163,6 +166,19 @@ function CheckoutPage() {
           title="ثبت سفارش"
           description="خلاصه سبد و آدرس تحویل را بررسی کنید، سپس سفارش را ثبت نمایید."
         />
+
+        {cartStatus === 'ready' && formatCartMergeNotices(mergeNotices) ? (
+          <Alert tone="warning" className="mb-4">
+            <p>{formatCartMergeNotices(mergeNotices)}</p>
+            <button
+              type="button"
+              className="mt-2 text-sm font-bold text-forest"
+              onClick={clearMergeNotices}
+            >
+              متوجه شدم
+            </button>
+          </Alert>
+        ) : null}
 
         {cartStatus === 'loading' || cartStatus === 'error' ? (
           <SectionState

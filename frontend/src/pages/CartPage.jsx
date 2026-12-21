@@ -6,7 +6,9 @@ import Button, { buttonClassName } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import { inputClassName } from '../components/ui/Input'
 import PageHeader from '../components/ui/PageHeader'
+import Alert from '../components/ui/Alert'
 import { useCart } from '../context/CartContext'
+import { formatCartMergeNotices } from '../utils/cartMergeNotice'
 import { formatToman } from '../utils/formatMoney'
 import { mapCartItemVisual } from '../utils/menuDisplay'
 
@@ -22,6 +24,8 @@ function CartPage() {
     isAuthenticated,
     isItemPending,
     couponPending,
+    mergeNotices,
+    clearMergeNotices,
     refreshCart,
     updateItemQuantity,
     removeItem,
@@ -30,6 +34,7 @@ function CartPage() {
 
   const [couponCode, setCouponCode] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
+  const mergeNoticeText = formatCartMergeNotices(mergeNotices)
 
   const handleIncrease = async (item) => {
     clearActionError()
@@ -86,6 +91,19 @@ function CartPage() {
             errorMessage={errorMessage}
             onRetry={() => refreshCart()}
           />
+        ) : null}
+
+        {status === 'ready' && mergeNoticeText ? (
+          <Alert tone="warning" className="mb-4">
+            <p>{mergeNoticeText}</p>
+            <button
+              type="button"
+              className="mt-2 text-sm font-bold text-forest"
+              onClick={clearMergeNotices}
+            >
+              متوجه شدم
+            </button>
+          </Alert>
         ) : null}
 
         {status === 'ready' && isEmpty ? (

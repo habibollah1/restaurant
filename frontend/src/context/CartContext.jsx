@@ -16,7 +16,9 @@ import {
   ensureGuestCart,
   getCart,
   getCurrentCart,
+  mergeStoredGuestCart,
   removeCartItem,
+  takeMergeNotices,
   updateCartItem,
 } from '../services/cart'
 import { useAuthSession } from './AuthSessionContext'
@@ -54,6 +56,7 @@ function currentAuthSubject() {
 
 async function fetchActiveCart(signal) {
   if (isAuthenticatedMode()) {
+    await mergeStoredGuestCart()
     return getCurrentCart({ signal })
   }
 
@@ -92,6 +95,7 @@ export function CartProvider({ children }) {
   const [pendingItemIds, setPendingItemIds] = useState(() => new Set())
   const [pendingFoodIds, setPendingFoodIds] = useState(() => new Set())
   const [couponPending, setCouponPending] = useState(false)
+  const [mergeNotices, setMergeNotices] = useState([])
 
   const loadGeneration = useRef(0)
   const authIdentityRef = useRef(currentAuthSubject())
@@ -178,6 +182,8 @@ export function CartProvider({ children }) {
       setCartSubject(currentAuthSubject())
       setStatus('ready')
       cartOwnershipRef.current = currentOwnership()
+      const notices = isAuthenticatedMode() ? takeMergeNotices() : []
+      setMergeNotices(notices)
     } catch (error) {
       if (!mountedRef.current || signal?.aborted || generation !== loadGeneration.current) {
         return
@@ -188,7 +194,15 @@ export function CartProvider({ children }) {
       setCartSubject(currentAuthSubject())
       cartOwnershipRef.current = null
       setStatus('error')
-      setErrorMessage(resolveErrorMessage(error, 'دریافت سبد خرید ناموفق بود.'))
+      setMergeNotices([])
+      setErrorMessage(
+        resolveErrorMessage(
+          error,
+          isAuthenticatedMode()
+            ? 'انتقال سبد خرید مهمان ناموفق بود. اقلام قبلی حفظ شده‌اند؛ دوباره تلاش کنید.'
+            : 'دریافت سبد خرید ناموفق بود.',
+        ),
+      )
     }
   }, [currentOwnership])
 
@@ -396,6 +410,7 @@ export function CartProvider({ children }) {
   )
 
   const clearActionError = useCallback(() => setActionError(''), [])
+  const clearMergeNotices = useCallback(() => setMergeNotices([]), [])
 
   const value = useMemo(() => {
     const sessionMatches = cartSubject === subject
@@ -418,6 +433,8 @@ export function CartProvider({ children }) {
       pendingItemIds,
       pendingFoodIds,
       couponPending,
+      mergeNotices: sessionMatches ? mergeNotices : [],
+      clearMergeNotices,
       isFoodPending: (foodId) => pendingFoodIds.has(foodId),
       isItemPending: (itemId) => pendingItemIds.has(itemId),
       refreshCart,
@@ -437,6 +454,8 @@ export function CartProvider({ children }) {
     pendingItemIds,
     pendingFoodIds,
     couponPending,
+    mergeNotices,
+    clearMergeNotices,
     isAuthenticated,
     refreshCart,
     addItem,
