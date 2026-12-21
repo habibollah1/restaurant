@@ -8,6 +8,7 @@ services:
       - .:/code
     ports:
       - 8000:8000
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -21,6 +22,7 @@ services:
       MYSQL_PASSWORD: ${DJANGO_DATABASE_PASSWORD}
     ports:
       - "127.0.0.1:3307:3306"
+    restart: unless-stopped
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
