@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status, mixins
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 from rest_framework.throttling import ScopedRateThrottle
 from collections import defaultdict
@@ -18,6 +19,7 @@ from .order_status import OrderNotCancelableError, cancel_order
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
     OrderItemSerializer, OrderSerializer, UpdateCartItemSerializer, UpdateOrderSerializer,  ApplyCouponSerializer
+from .lookups import parse_positive_int
 from .paginations import DefaultPaginations
 from .permissions import IsAdminOrReadOnlyAuthenticated, IsCommentOwnerOrAdmin, IsCartOwnerOrGuest, IsCartItemOwnerOrGuest
 from .schema import (
@@ -183,6 +185,22 @@ class CustomerViewSet(ReadOnlyModelViewSet):
 class CommentViewSet(ModelViewSet):
     serializer_class = CommentSerializer
     permission_classes = [IsCommentOwnerOrAdmin]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        self.kwargs['food_pk'] = self._validated_food_pk()
+
+    def _validated_food_pk(self):
+        food_id = parse_positive_int(self.kwargs.get('food_pk'))
+        if food_id is None:
+            raise ValidationError({
+                'food_pk': ['A valid food id is required.'],
+            })
+
+        if not Food.objects.filter(pk=food_id).exists():
+            raise NotFound()
+
+        return food_id
 
     def get_queryset(self):
         food_pk = self.kwargs.get('food_pk')

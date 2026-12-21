@@ -36,3 +36,6 @@ if settings.DEBUG:
     urlpatterns += [
         path('__debug__/', include('debug_toolbar.urls')),
     ]
+
+handler404 = 'config.errors.handler404'
+handler500 = 'config.errors.handler500'
