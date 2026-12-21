@@ -569,6 +569,13 @@ class OrderCreateSerializer(serializers.Serializer):
         if not cart_items:
             raise serializers.ValidationError('Your cart is empty.')
 
+        customer = cart.customer
+        address = (getattr(customer, 'address', None) or '').strip()
+        if not address:
+            raise serializers.ValidationError({
+                'address': 'برای ثبت سفارش، آدرس تحویل باید ثبت شده باشد.',
+            })
+
         subtotal = sum(
             (item.quantity * item.food.final_price for item in cart_items),
             Decimal('0.00')

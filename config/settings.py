@@ -81,7 +81,8 @@ if DJANGO_ENV == "production":
 ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
 ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
 
-# Minutes an unpaid order may keep a reserved coupon.
+# Minutes an unpaid order may remain open before expire_unpaid_orders
+# cancels it, unless a pending or successful payment exists.
 # expire_unpaid_orders is the only reader of this value.
 COUPON_RESERVATION_TTL_MINUTES = env_int(
     "COUPON_RESERVATION_TTL_MINUTES",

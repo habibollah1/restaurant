@@ -132,18 +132,20 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         self.assertIn("canceled=0 skipped=0 errors=0", stdout)
         self.assertEqual(stderr, "")
 
-    def test_unpaid_order_without_coupon_is_not_canceled(self):
+    def test_unpaid_order_without_coupon_is_canceled_after_ttl(self):
         customer = self._customer("expire-nocoupon")
         order = self._order(customer)
         self._age(order, self.frozen_now - timedelta(hours=2))
 
-        self._run()
+        stdout, stderr = self._run()
 
         order.refresh_from_db()
-        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
         self.assertEqual(CouponUsage.objects.count(), 0)
+        self.assertIn(f"canceled order {order.pk}", stdout)
+        self.assertEqual(stderr, "")
 
-    def test_consumed_usage_on_unpaid_order_is_not_canceled(self):
+    def test_consumed_usage_on_unpaid_order_is_kept_when_order_expires(self):
         customer = self._customer("expire-consumed")
         coupon = self._coupon("EXPIREUSED")
         order = self._order(customer, coupon=coupon)
@@ -159,7 +161,7 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
 
         order.refresh_from_db()
         usage.refresh_from_db()
-        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
         self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
 
     def test_second_run_does_not_change_canceled_order(self):
@@ -338,6 +340,127 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
         usage = CouponUsage.objects.get(order=order)
         self.assertEqual(usage.status, CouponUsage.Status.CONSUMED)
+
+    def test_unpaid_order_without_coupon_and_pending_payment_is_not_canceled(self):
+        customer = self._customer("expire-pending-nocoupon")
+        order = self._order(customer)
+        self._age(order, self.frozen_now - timedelta(minutes=40))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-PENDING-NC",
+            status=Payment.Status.PENDING,
+        )
+
+        stdout, stderr = self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertIn(f"skipped order {order.pk}", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_paid_order_without_coupon_is_left_unchanged(self):
+        customer = self._customer("expire-paid-nocoupon")
+        order = self._order(customer, status=Order.STATUS_ORDER_PAID)
+        self._age(order, self.frozen_now - timedelta(hours=3))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-PAID-NC",
+            status=Payment.Status.SUCCESS,
+        )
+
+        self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_PAID)
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+
+    def test_success_payment_on_unpaid_order_is_not_expired(self):
+        customer = self._customer("expire-success-unpaid")
+        order = self._order(customer)
+        self._age(order, self.frozen_now - timedelta(hours=2))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-SUCCESS-UNPAID",
+            status=Payment.Status.SUCCESS,
+        )
+
+        stdout, stderr = self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        self.assertIn(f"skipped order {order.pk}", stdout)
+        self.assertEqual(stderr, "")
+
+    def test_failed_payment_does_not_block_expiry(self):
+        customer = self._customer("expire-failed")
+        order = self._order(customer)
+        self._age(order, self.frozen_now - timedelta(hours=2))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-FAILED",
+            status=Payment.Status.FAILED,
+        )
+
+        self._run()
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+
+    def test_second_run_on_expired_order_without_coupon_is_idempotent(self):
+        customer = self._customer("expire-twice-nocoupon")
+        order = self._order(customer)
+        self._age(order, self.frozen_now - timedelta(minutes=45))
+
+        self._run()
+        stdout, stderr = self._run()
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertIn("canceled=0 skipped=0 errors=0", stdout)
+        self.assertEqual(stderr, "")
+
+    @patch("payments.services.ZarinpalGateway.verify_payment")
+    def test_late_success_callback_after_expiry_does_not_pay_canceled_order(
+        self,
+        mock_verify,
+    ):
+        mock_verify.return_value = {
+            "code": 100,
+            "ref_id": "REF-LATE-EXPIRE",
+            "message": "ok",
+        }
+        customer = self._customer("expire-late-callback")
+        coupon = self._coupon("EXPIRELATE")
+        order = self._order(customer, coupon=coupon)
+        usage = self._reserve(coupon, customer, order)
+        self._age(order, self.frozen_now - timedelta(minutes=40))
+        payment = Payment.objects.create(
+            order=order,
+            amount=order.total_price,
+            authority="A-EXPIRE-LATE",
+            status=Payment.Status.FAILED,
+        )
+
+        self._run()
+        result = process_callback(payment.authority, "OK")
+
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_CANCELED)
+        self.assertEqual(payment.status, Payment.Status.DUPLICATE)
+        self.assertEqual(result["result"], "duplicate")
+        self.assertFalse(CouponUsage.objects.filter(pk=usage.pk).exists())
 
 
 @override_settings(COUPON_RESERVATION_TTL_MINUTES=30)

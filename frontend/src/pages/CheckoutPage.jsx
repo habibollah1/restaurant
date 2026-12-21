@@ -16,7 +16,7 @@ import { mapCartItemVisual } from '../utils/menuDisplay'
 
 const LOGIN_RETURN_STATE = { from: '/checkout' }
 
-function formatApiError(error, fallback) {
+export function formatApiError(error, fallback) {
   if (error instanceof ApiError) {
     if (error.details && typeof error.details === 'object') {
       const parts = Object.values(error.details).flatMap((value) => {
@@ -113,7 +113,7 @@ function CheckoutPage() {
     !isEmpty &&
     Boolean(cart?.id) &&
     viewCustomerStatus === 'ready' &&
-    Boolean(viewCustomer?.address) &&
+    Boolean(viewCustomer?.address?.trim()) &&
     !submitting &&
     !createdOrder
 
@@ -324,7 +324,7 @@ function CheckoutPage() {
                 ثبت سفارش
               </Button>
 
-              {!viewCustomer?.address && viewCustomerStatus === 'ready' ? (
+              {!viewCustomer?.address?.trim() && viewCustomerStatus === 'ready' ? (
                 <p className="text-xs text-muted">
                   بدون آدرس معتبر امکان ثبت سفارش از این صفحه وجود ندارد.
                 </p>

@@ -4,21 +4,23 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from menu.models import CouponUsage, Order
+from menu.models import Order
 from menu.order_status import OrderNotCancelableError, cancel_order
 
 
 class Command(BaseCommand):
     """
-    Cancel unpaid orders that still hold a coupon reservation past the TTL.
+    Cancel unpaid orders that are older than the payment TTL and have no
+    pending or successful payment.
 
-    Reservation release stays in the order-status signal. This command does
-    not delete CouponUsage rows itself.
+    ``cancel_order`` re-checks payment rows under lock. Reservation release
+    stays in the order-status signal. This command does not delete
+    CouponUsage rows itself and does not query the payment gateway.
     """
 
     help = (
-        "Cancel unpaid orders whose reserved coupon is at least "
-        "COUPON_RESERVATION_TTL_MINUTES old."
+        "Cancel unpaid orders at least COUPON_RESERVATION_TTL_MINUTES old "
+        "when no pending or successful payment exists."
     )
 
     def handle(self, *args, **options):
@@ -30,9 +32,7 @@ class Command(BaseCommand):
             Order.objects.filter(
                 status=Order.STATUS_ORDER_UNPAID,
                 datetime_created__lte=cutoff,
-                couponusage__status=CouponUsage.Status.RESERVED,
             )
-            .distinct()
             .order_by("pk")
             .values_list("pk", flat=True)
         )

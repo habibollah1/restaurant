@@ -82,6 +82,22 @@ class CommentAdmin(admin.ModelAdmin):
     autocomplete_fields = ['food']
 
 
+class OrderItemInline(admin.TabularInline):
+    """
+    Snapshot items are financial records. Staff can inspect them here, but
+    cannot add, remove, or rewrite quantity/price from the order page.
+    """
+
+    model = OrderItem
+    extra = 0
+    can_delete = False
+    fields = ['id', 'food', 'quantity', 'price']
+    readonly_fields = ['id', 'food', 'quantity', 'price']
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     """
@@ -89,10 +105,20 @@ class OrderAdmin(admin.ModelAdmin):
 
     Unpaid cancellation goes through ``POST /orders/{id}/cancel/`` /
     ``menu.order_status.cancel_order``. Paid settlement is payment-only.
+    Financial snapshot fields stay read-only so Admin edits cannot desync
+    Order, OrderItem, and Payment amounts.
     """
 
     list_display = ['id', 'customer', 'datetime_created', 'status']
-    readonly_fields = ['status']
+    readonly_fields = [
+        'status',
+        'subtotal',
+        'discount_amount',
+        'total_price',
+        'coupon',
+        'datetime_created',
+    ]
+    inlines = [OrderItemInline]
 
     def has_delete_permission(self, request, obj=None):
         if obj is not None and obj.payments.exists():
@@ -117,6 +143,13 @@ class OrderAdmin(admin.ModelAdmin):
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
     list_display = ['id', 'order', 'food', 'quantity', 'price']
+    readonly_fields = ['order', 'food', 'quantity', 'price']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class CartItemInline(admin.TabularInline):
