@@ -291,6 +291,11 @@ function CheckoutPage() {
                     <dd className="font-semibold text-forest">{cart.coupon_code}</dd>
                   </div>
                 ) : null}
+                {cart?.coupon_notice ? (
+                  <p className="text-xs leading-6 text-forest" role="status">
+                    {cart.coupon_notice}
+                  </p>
+                ) : null}
                 <div className="border-t border-forest/8 pt-3">
                   <div className="flex items-center justify-between gap-3">
                     <dt className="font-bold text-ink">مبلغ قابل پرداخت</dt>

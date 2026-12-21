@@ -12,6 +12,7 @@ from drf_spectacular.utils import extend_schema_field
 from .models import Cart, CartItem, Category, Coupon, Customer, \
         Food, Comment, Order, OrderItem
 from .coupons import (
+    attached_cart_coupon_issue,
     count_active_coupon_holds,
     customer_has_blocking_coupon_usage,
     reserve_coupon_for_order,
@@ -381,11 +382,26 @@ class CartSerializer(serializers.ModelSerializer):
     discount_amount = serializers.SerializerMethodField()
     total_price = serializers.SerializerMethodField()
     coupon_code = serializers.SerializerMethodField()
+    coupon_notice = serializers.SerializerMethodField()
 
     class Meta:
         model = Cart
         fields = ['id', 'guest_token', 'created_at', 'items', 'subtotal',
-                  'discount_amount', 'total_price', 'coupon_code']
+                  'discount_amount', 'total_price', 'coupon_code', 'coupon_notice']
+
+    def _coupon_issue(self, cart):
+        cache = getattr(self, '_coupon_issue_cache', None)
+        if cache is None:
+            cache = {}
+            self._coupon_issue_cache = cache
+
+        cache_key = cart.pk
+        if cache_key not in cache:
+            cache[cache_key] = attached_cart_coupon_issue(
+                cart,
+                self.get_subtotal(cart),
+            )
+        return cache[cache_key]
 
     @extend_schema_field(_DECIMAL_MONEY)
     def get_subtotal(self, cart):
@@ -396,7 +412,7 @@ class CartSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(_DECIMAL_MONEY)
     def get_discount_amount(self, cart):
-        if not cart.coupon:
+        if not cart.coupon or self._coupon_issue(cart):
             return Decimal('0')
 
         subtotal = self.get_subtotal(cart)
@@ -411,11 +427,16 @@ class CartSerializer(serializers.ModelSerializer):
     def get_total_price(self, cart):
         subtotal = self.get_subtotal(cart)
         discount = self.get_discount_amount(cart)
-        return subtotal - discount
+        # Same payable rounding as checkout / Order.total_price.
+        return round_order_total_toman(subtotal - discount)
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_coupon_code(self, cart):
         return cart.coupon.code if cart.coupon else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_coupon_notice(self, cart):
+        return self._coupon_issue(cart)
 
 
 class OrderFoodItemSerializer(serializers.ModelSerializer):

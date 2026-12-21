@@ -24,22 +24,86 @@ def food_is_orderable(food):
     return food.final_price >= 0 and food.price > 0
 
 
-def _customer_cart(customer):
-    cart = (
-        Cart.objects.select_for_update()
-        .filter(customer=customer, is_active=True)
-        .first()
+def _merge_cart_items(primary, extra):
+    extra_items = list(
+        CartItem.objects.select_for_update().filter(cart=extra)
     )
-    if cart is not None:
-        return cart
-
-    try:
-        return Cart.objects.create(customer=customer)
-    except IntegrityError:
-        return (
-            Cart.objects.select_for_update()
-            .get(customer=customer, is_active=True)
+    for item in extra_items:
+        existing = (
+            CartItem.objects.select_for_update()
+            .filter(cart=primary, food_id=item.food_id)
+            .first()
         )
+        merged_quantity = (existing.quantity if existing else 0) + item.quantity
+        if merged_quantity > MAX_CART_QUANTITY:
+            merged_quantity = MAX_CART_QUANTITY
+
+        if existing:
+            if existing.quantity != merged_quantity:
+                existing.quantity = merged_quantity
+                existing.save(update_fields=['quantity'])
+        else:
+            CartItem.objects.create(
+                cart=primary,
+                food_id=item.food_id,
+                quantity=merged_quantity,
+            )
+
+    CartItem.objects.filter(cart=extra).delete()
+
+
+def _consolidate_duplicate_active_carts(primary, extras):
+    """
+    Keep one active cart when MySQL did not enforce the conditional unique.
+    Extra carts are deactivated after their items move to the kept cart.
+    """
+    for extra in extras:
+        extra = Cart.objects.select_for_update().get(pk=extra.pk)
+        _merge_cart_items(primary, extra)
+        if primary.coupon_id is None and extra.coupon_id:
+            primary.coupon_id = extra.coupon_id
+            primary.save(update_fields=['coupon', 'updated_at'])
+        extra.is_active = False
+        extra.save(update_fields=['is_active', 'updated_at'])
+
+
+@transaction.atomic
+def get_or_create_active_customer_cart(customer):
+    """
+    Return the customer's single active cart, creating it if needed.
+
+    MySQL ignores Cart.unique_active_cart_per_customer, so creation is
+    serialized by locking the customer row.
+    """
+    locked_customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    carts = list(
+        Cart.objects.select_for_update()
+        .filter(customer=locked_customer, is_active=True)
+        .order_by('-created_at')
+    )
+
+    if not carts:
+        try:
+            return Cart.objects.create(customer=locked_customer)
+        except IntegrityError:
+            cart = (
+                Cart.objects.select_for_update()
+                .filter(customer=locked_customer, is_active=True)
+                .order_by('-created_at')
+                .first()
+            )
+            if cart is None:
+                raise
+            return cart
+
+    primary = carts[0]
+    if len(carts) > 1:
+        _consolidate_duplicate_active_carts(primary, carts[1:])
+    return primary
+
+
+def _customer_cart(customer):
+    return get_or_create_active_customer_cart(customer)
 
 
 def _notice(food, code, message):

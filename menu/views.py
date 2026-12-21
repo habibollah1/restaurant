@@ -14,7 +14,11 @@ from django.db import transaction
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .models import Coupon, Customer, Food, Category, Comment, Cart, CartItem, Order, OrderItem, CouponUsage
-from .cart_merge import GuestCartMergeError, merge_guest_cart
+from .cart_merge import (
+    GuestCartMergeError,
+    get_or_create_active_customer_cart,
+    merge_guest_cart,
+)
 from .order_status import OrderNotCancelableError, cancel_order
 from .serializers import AddCartItemSerializer, CartItemSerializer, FoodDetailSerializer, FoodListSerializer, CategorySerializer,\
     CouponSerializer, CustomerSerializer, CommentSerializer, CartSerializer, FoodWriteSerializer, OrderCreateSerializer, OrderForAdminSerializer, \
@@ -339,19 +343,10 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
     def current(self, request):
         customer = self.get_customer()
 
-        cart = Cart.objects.filter(
-            customer=customer,
-            is_active=True
-        ).prefetch_related('items__food').first()
-
-        if cart is None:
-            cart = Cart.objects.create(
-                customer=customer
-            )
-
-            cart = Cart.objects.prefetch_related(
-                'items__food'
-            ).get(pk=cart.pk)
+        cart = get_or_create_active_customer_cart(customer)
+        cart = Cart.objects.prefetch_related(
+            'items__food'
+        ).get(pk=cart.pk)
 
         serializer = self.get_serializer(cart)
         return Response(serializer.data)

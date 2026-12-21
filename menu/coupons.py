@@ -31,6 +31,46 @@ def customer_has_blocking_coupon_usage(coupon, customer):
     ).exists()
 
 
+def attached_cart_coupon_issue(cart, subtotal):
+    """
+    Return a user-facing reason when an attached cart coupon cannot be used.
+
+    This is a read-only display check. It does not detach the coupon or
+    change reservations. Checkout still validates independently.
+    """
+    coupon = cart.coupon
+    if coupon is None:
+        return None
+
+    now = timezone.now()
+
+    if not coupon.active:
+        return 'این کوپن دیگر فعال نیست و تخفیف آن در مبلغ سبد لحاظ نشده است.'
+
+    if coupon.start_date > now:
+        return 'این کوپن هنوز فعال نشده است و تخفیف آن در مبلغ سبد لحاظ نشده است.'
+
+    if coupon.expiration_date < now:
+        return 'اعتبار این کوپن به پایان رسیده است و تخفیف آن در مبلغ سبد لحاظ نشده است.'
+
+    if cart.customer_id and customer_has_blocking_coupon_usage(coupon, cart.customer):
+        return (
+            'شما قبلاً از این کوپن استفاده کرده‌اید یا رزرو فعالی دارید. '
+            'تخفیف آن در مبلغ سبد لحاظ نشده است.'
+        )
+
+    if coupon.max_usage > 0 and count_active_coupon_holds(coupon) >= coupon.max_usage:
+        return 'ظرفیت استفاده از این کوپن پر شده است و تخفیف آن در مبلغ سبد لحاظ نشده است.'
+
+    if subtotal < coupon.minimum_purchase:
+        return (
+            'مبلغ خرید شما به حداقل مبلغ لازم برای استفاده از این کوپن نرسیده است '
+            'و تخفیف آن در مبلغ سبد لحاظ نشده است.'
+        )
+
+    return None
+
+
 @transaction.atomic
 def reserve_coupon_for_order(coupon, customer, order):
     """
