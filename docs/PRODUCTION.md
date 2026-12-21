@@ -18,6 +18,7 @@ loaded by `config/settings.py`.
 | --- | --- | --- |
 | Compose files | `docker-compose.yml` | `docker-compose.yml` + `docker-compose.prod.yml` |
 | Process | `runserver` on host port 8000 | Gunicorn behind Nginx |
+| Unpaid-order expiry | not scheduled | `expire-orders` service every 5 minutes |
 | `DJANGO_ENV` | `development` | `production` |
 | `DJANGO_DEBUG` | `True` | forced `False` when `DJANGO_ENV=production` |
 | Database port | `127.0.0.1:3307` | unpublished |
@@ -143,6 +144,44 @@ These optional rate variables have code defaults:
 
 `COUPON_RESERVATION_TTL_MINUTES` defaults to 30 and must be a positive integer.
 
+## Unpaid order expiry
+
+Production starts a dedicated `expire-orders` service from
+`docker-compose.prod.yml`. Development Compose does not start this service, so
+local `runserver` does not cancel orders in the background.
+
+The service runs `python manage.py expire_unpaid_orders` every
+`EXPIRE_UNPAID_ORDERS_INTERVAL_SECONDS` seconds. The Production default is
+`300` seconds. The command itself uses a MySQL advisory lock, so a second
+overlapping run is skipped instead of canceling the same orders twice.
+
+The job cancels only unpaid orders older than the TTL when no `pending` or
+successful payment exists. It does not guess gateway status and does not call
+Zarinpal.
+
+Install and start with the rest of the Production stack:
+
+```text
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+Watch scheduler logs:
+
+```text
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f expire-orders
+```
+
+A successful cycle prints `expire_unpaid_orders run succeeded` and a summary
+such as `canceled=0 skipped=0 errors=0`. A failed cycle prints
+`expire_unpaid_orders run failed` on stderr and the command error summary.
+The loop continues after a failure so a later cycle can retry.
+
+To run one cycle by hand without waiting for the interval:
+
+```text
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec web python manage.py expire_unpaid_orders
+```
+
 ## Startup order
 
 1. Put Production values in the private `.env`. Do not commit that file.
@@ -158,10 +197,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 4. Compose starts `db`, then `web`. The Production web service runs
    `gunicorn --config /code/gunicorn.conf.py`. The entrypoint collects static
    files when `COLLECT_STATIC=1`.
-5. Nginx starts only after the web healthcheck succeeds. Nginx publishes port
-   80, proxies to `web:8000`, serves `/static/` and `/media/`, overwrites
-   forwarded headers, and applies request limits.
-6. Gunicorn is not published on a host port in the Production overlay.
+5. After `web` is healthy, Compose starts `expire-orders` and Nginx.
+   `expire-orders` is Production-only and is not published on a host port.
+6. Nginx publishes port 80, proxies to `web:8000`, serves `/static/` and
+   `/media/`, overwrites forwarded headers, and applies request limits.
+7. Gunicorn is not published on a host port in the Production overlay.
 
 The current Nginx config is HTTP-only. `nginx/https.conf.example` is not loaded.
 

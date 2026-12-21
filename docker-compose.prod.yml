@@ -31,6 +31,26 @@ services:
   db:
     ports: !override []
 
+  expire-orders:
+    build: .
+    command: ["/bin/sh", "/code/docker/expire_unpaid_orders_loop.sh"]
+    env_file:
+      - .env
+    environment:
+      DJANGO_ENV: production
+      DJANGO_DEBUG: "False"
+      COLLECT_STATIC: "0"
+      DJANGO_SECURE_PROXY_SSL_HEADER: HTTP_X_FORWARDED_PROTO,https
+      DJANGO_USE_X_FORWARDED_HOST: "True"
+      DJANGO_NUM_PROXIES: "1"
+      EXPIRE_UNPAID_ORDERS_INTERVAL_SECONDS: "300"
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
   nginx:
     image: nginx:1.27.5-alpine
     ports:

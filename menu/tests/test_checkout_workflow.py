@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -252,27 +252,30 @@ class CheckoutWorkflowAPITest(TestCase):
         )
         self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
 
-        with patch.object(
-            OrderItem.objects,
-            "bulk_create",
-            side_effect=RuntimeError("simulated OrderItem bulk_create failure"),
-        ):
-            with self.assertRaises(RuntimeError):
-                self.client.post(
-                "/orders/",
-                {
-                    "cart_id": cart_id,
-                },
-                format="json",
-            )
+        with override_settings(DEBUG=False):
+            with patch.object(
+                OrderItem.objects,
+                "bulk_create",
+                side_effect=RuntimeError("simulated OrderItem bulk_create failure"),
+            ):
+                response = self.client.post(
+                    "/orders/",
+                    {
+                        "cart_id": cart_id,
+                    },
+                    format="json",
+                )
 
-
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.json()["detail"], "A server error occurred.")
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(OrderItem.objects.count(), 0)
+        self.assertEqual(CouponUsage.objects.count(), 0)
 
         cart = Cart.objects.get(id=cart_id)
         self.assertTrue(cart.is_active)
         self.assertEqual(cart.items.count(), 1)
+        self.assertIsNone(cart.coupon)
 
     def test_atomic_order_rolls_back_when_coupon_usage_creation_fails(self):
         username = "atomiccouponfailure"
@@ -322,28 +325,36 @@ class CheckoutWorkflowAPITest(TestCase):
         )
         self.assertEqual(apply_coupon_response.status_code, status.HTTP_200_OK)
 
-        with patch.object(
-            CouponUsage.objects,
-            "create",
-            side_effect=RuntimeError("simulated CouponUsage failure"),
-        ):
-            with self.assertRaises(RuntimeError):
-                self.client.post(
-                "/orders/",
-                {
-                    "cart_id": cart_id,
-                },
-                format="json",
-            )
+        with override_settings(DEBUG=False):
+            with patch.object(
+                CouponUsage.objects,
+                "create",
+                side_effect=RuntimeError("simulated CouponUsage failure"),
+            ):
+                response = self.client.post(
+                    "/orders/",
+                    {
+                        "cart_id": cart_id,
+                    },
+                    format="json",
+                )
 
-
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.json()["detail"], "A server error occurred.")
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(OrderItem.objects.count(), 0)
         self.assertEqual(CouponUsage.objects.count(), 0)
+        self.assertFalse(
+            CouponUsage.objects.filter(
+                coupon=coupon,
+                status=CouponUsage.Status.CONSUMED,
+            ).exists()
+        )
 
         cart = Cart.objects.get(id=cart_id)
         self.assertTrue(cart.is_active)
         self.assertEqual(cart.items.count(), 1)
+        self.assertEqual(cart.coupon, coupon)
 
         retry_response = self.client.post(
             "/orders/",
@@ -392,27 +403,30 @@ class CheckoutWorkflowAPITest(TestCase):
         )
         self.assertEqual(add_item_response.status_code, status.HTTP_201_CREATED)
 
-        with patch.object(
-            Cart,
-            "save",
-            side_effect=RuntimeError("simulated cart closing failure"),
-        ):
-            with self.assertRaises(RuntimeError):
-                self.client.post(
-                "/orders/",
-                {
-                    "cart_id": cart_id,
-                },
-                format="json",
-            )
+        with override_settings(DEBUG=False):
+            with patch.object(
+                Cart,
+                "save",
+                side_effect=RuntimeError("simulated cart closing failure"),
+            ):
+                response = self.client.post(
+                    "/orders/",
+                    {
+                        "cart_id": cart_id,
+                    },
+                    format="json",
+                )
 
-
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.json()["detail"], "A server error occurred.")
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(OrderItem.objects.count(), 0)
+        self.assertEqual(CouponUsage.objects.count(), 0)
 
         cart = Cart.objects.get(id=cart_id)
         self.assertTrue(cart.is_active)
         self.assertEqual(cart.items.count(), 1)
+        self.assertIsNone(cart.coupon)
 
         retry_response = self.client.post(
             "/orders/",

@@ -70,9 +70,9 @@ class OrderAdminFinancialReadonlyTests(TestCase):
             "discount_amount",
             "total_price",
             "coupon",
+            "customer",
         ):
             self.assertIn(field, readonly)
-        self.assertNotIn("customer", readonly)
 
     def test_order_item_price_and_quantity_are_readonly(self):
         model_admin = OrderItemAdmin(OrderItem, self.site)
@@ -103,7 +103,7 @@ class OrderAdminFinancialReadonlyTests(TestCase):
         self.assertFalse(model_admin.has_add_permission(None))
         self.assertFalse(model_admin.has_delete_permission(None, payment))
 
-    def test_admin_cannot_change_order_amounts_but_can_change_customer(self):
+    def test_admin_cannot_change_order_customer_or_amounts(self):
         url = reverse("admin:menu_order_change", args=[self.order.pk])
         response = self.client.post(
             url,
@@ -129,7 +129,7 @@ class OrderAdminFinancialReadonlyTests(TestCase):
 
         self.order.refresh_from_db()
         self.item.refresh_from_db()
-        self.assertEqual(self.order.customer_id, self.other_customer.pk)
+        self.assertEqual(self.order.customer_id, self.customer.pk)
         self.assertEqual(self.order.status, Order.STATUS_ORDER_UNPAID)
         self.assertEqual(self.order.subtotal, Decimal("200.00"))
         self.assertEqual(self.order.discount_amount, Decimal("20.00"))

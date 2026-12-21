@@ -462,6 +462,41 @@ class ExpireUnpaidOrdersCommandTests(TestCase):
         self.assertEqual(result["result"], "duplicate")
         self.assertFalse(CouponUsage.objects.filter(pk=usage.pk).exists())
 
+    def test_overlapping_run_is_skipped_while_advisory_lock_is_held(self):
+        from django.db import connections
+
+        from menu.management.commands.expire_unpaid_orders import (
+            EXPIRE_UNPAID_ORDERS_LOCK,
+        )
+
+        customer = self._customer("expire-overlap")
+        order = self._order(customer)
+        self._age(order, self.frozen_now - timedelta(hours=2))
+
+        holder = connections.create_connection("default")
+        try:
+            with holder.cursor() as cursor:
+                cursor.execute(
+                    "SELECT GET_LOCK(%s, %s)",
+                    [EXPIRE_UNPAID_ORDERS_LOCK, 0],
+                )
+                acquired = cursor.fetchone()[0]
+            self.assertEqual(acquired, 1)
+
+            stdout, stderr = self._run()
+        finally:
+            with holder.cursor() as cursor:
+                cursor.execute(
+                    "SELECT RELEASE_LOCK(%s)",
+                    [EXPIRE_UNPAID_ORDERS_LOCK],
+                )
+            holder.close()
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.STATUS_ORDER_UNPAID)
+        self.assertIn("already running", stdout)
+        self.assertEqual(stderr, "")
+
 
 @override_settings(COUPON_RESERVATION_TTL_MINUTES=30)
 class ExpireUnpaidOrderLockTests(TransactionTestCase):

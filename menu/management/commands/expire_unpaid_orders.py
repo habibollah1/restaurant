@@ -1,11 +1,17 @@
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
 from django.utils import timezone
 
 from menu.models import Order
 from menu.order_status import OrderNotCancelableError, cancel_order
+
+logger = logging.getLogger("menu.expire_unpaid_orders")
+
+EXPIRE_UNPAID_ORDERS_LOCK = "parsian_expire_unpaid_orders"
 
 
 class Command(BaseCommand):
@@ -16,6 +22,9 @@ class Command(BaseCommand):
     ``cancel_order`` re-checks payment rows under lock. Reservation release
     stays in the order-status signal. This command does not delete
     CouponUsage rows itself and does not query the payment gateway.
+
+    A MySQL advisory lock keeps overlapping Production runs from canceling
+    the same orders at the same time.
     """
 
     help = (
@@ -24,6 +33,40 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
+        if not self._acquire_lock():
+            message = "skipped: expire_unpaid_orders is already running"
+            logger.warning(message)
+            self.stdout.write(message)
+            return
+
+        try:
+            self._expire_orders()
+        finally:
+            self._release_lock()
+
+    def _acquire_lock(self):
+        if connection.vendor != "mysql":
+            return True
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT GET_LOCK(%s, %s)",
+                [EXPIRE_UNPAID_ORDERS_LOCK, 0],
+            )
+            row = cursor.fetchone()
+        return bool(row and row[0] == 1)
+
+    def _release_lock(self):
+        if connection.vendor != "mysql":
+            return
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT RELEASE_LOCK(%s)",
+                [EXPIRE_UNPAID_ORDERS_LOCK],
+            )
+
+    def _expire_orders(self):
         now = timezone.now()
         cutoff = now - timedelta(
             minutes=settings.COUPON_RESERVATION_TTL_MINUTES
@@ -46,24 +89,28 @@ class Command(BaseCommand):
                 cancel_order(order_id)
             except OrderNotCancelableError as exc:
                 skipped += 1
-                self.stdout.write(
-                    f"skipped order {order_id}: {exc}"
-                )
+                message = f"skipped order {order_id}: {exc}"
+                logger.info(message)
+                self.stdout.write(message)
                 continue
             except Exception as exc:
                 errors += 1
-                self.stderr.write(
-                    f"error order {order_id}: {exc}"
-                )
+                message = f"error order {order_id}: {exc}"
+                logger.exception(message)
+                self.stderr.write(message)
                 continue
 
             canceled += 1
-            self.stdout.write(f"canceled order {order_id}")
+            message = f"canceled order {order_id}"
+            logger.info(message)
+            self.stdout.write(message)
 
         summary = (
             f"canceled={canceled} skipped={skipped} errors={errors}"
         )
         if errors:
+            logger.error("expire_unpaid_orders failed: %s", summary)
             raise CommandError(summary)
 
+        logger.info("expire_unpaid_orders finished: %s", summary)
         self.stdout.write(summary)

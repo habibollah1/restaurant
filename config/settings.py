@@ -533,6 +533,11 @@ LOGGING = {
             'level': 'ERROR',
             'propagate': False,
         },
+        'menu.expire_unpaid_orders': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
         'django.request': {
             'handlers': ['console'],
             'level': 'ERROR',

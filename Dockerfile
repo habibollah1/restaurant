@@ -11,7 +11,7 @@ RUN pip install --timeout=60 --retries=2 --index-url=https://mirrors.aliyun.com/
 COPY . /code/
 COPY docker/entrypoint.sh /entrypoint.sh
 
-RUN chmod +x /entrypoint.sh \
+RUN chmod +x /entrypoint.sh /code/docker/expire_unpaid_orders_loop.sh \
     && mkdir -p /code/staticfiles /code/media \
     && useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /code /entrypoint.sh

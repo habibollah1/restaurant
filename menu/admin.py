@@ -106,11 +106,13 @@ class OrderAdmin(admin.ModelAdmin):
     Unpaid cancellation goes through ``POST /orders/{id}/cancel/`` /
     ``menu.order_status.cancel_order``. Paid settlement is payment-only.
     Financial snapshot fields stay read-only so Admin edits cannot desync
-    Order, OrderItem, and Payment amounts.
+    Order, OrderItem, and Payment amounts. Customer ownership is also
+    read-only so staff cannot reassign an order after checkout.
     """
 
     list_display = ['id', 'customer', 'datetime_created', 'status']
     readonly_fields = [
+        'customer',
         'status',
         'subtotal',
         'discount_amount',
