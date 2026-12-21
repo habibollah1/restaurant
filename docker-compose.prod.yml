@@ -5,6 +5,13 @@ services:
       DJANGO_ENV: production
       DJANGO_DEBUG: "False"
       COLLECT_STATIC: "1"
+      DJANGO_SECURE_PROXY_SSL_HEADER: HTTP_X_FORWARDED_PROTO,https
+      DJANGO_USE_X_FORWARDED_HOST: "True"
+      DJANGO_NUM_PROXIES: "1"
+      GUNICORN_FORWARDED_ALLOW_IPS: "*"
+    ports: !override []
+    expose:
+      - "8000"
     volumes: !override
       - media_data:/code/media
       - static_data:/code/staticfiles
@@ -20,6 +27,30 @@ services:
       timeout: 5s
       retries: 5
       start_period: 40s
+
+  db:
+    ports: !override []
+
+  nginx:
+    image: nginx:1.27.5-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/certbot-www:/var/www/certbot:ro
+      - static_data:/var/www/static:ro
+      - media_data:/var/www/media:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/foods/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 volumes:
   media_data:

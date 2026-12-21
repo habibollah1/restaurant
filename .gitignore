@@ -9,3 +9,5 @@ __pycache__/
 secrets.*
 staticfiles/
 media/
+nginx/certs/*
+!nginx/certs/.gitkeep

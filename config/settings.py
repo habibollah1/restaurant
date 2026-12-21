@@ -220,7 +220,10 @@ if _proxy_ssl_header:
     SECURE_PROXY_SSL_HEADER = (header_name, header_value)
 else:
     SECURE_PROXY_SSL_HEADER = None
-    
+
+# Trust forwarded host only when a known reverse proxy overwrites the header.
+USE_X_FORWARDED_HOST = env_bool("DJANGO_USE_X_FORWARDED_HOST", False)
+USE_X_FORWARDED_PORT = env_bool("DJANGO_USE_X_FORWARDED_PORT", False)
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
@@ -363,7 +366,7 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
 
-    'NUM_PROXIES': 0,
+    'NUM_PROXIES': env_int("DJANGO_NUM_PROXIES", "0"),
 
     'DEFAULT_THROTTLE_RATES': {
         'anon': env_str('THROTTLE_ANON_RATE', '60/minute'),
