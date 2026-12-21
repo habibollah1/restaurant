@@ -17,7 +17,7 @@ loaded by `config/settings.py`.
 | Item | Development | Production |
 | --- | --- | --- |
 | Compose files | `docker-compose.yml` | `docker-compose.yml` + `docker-compose.prod.yml` |
-| Process | `runserver` on host port 8000 | Gunicorn behind Nginx |
+| Process | `runserver` on host port 8000 | Gunicorn behind Nginx; SPA built by `frontend` and served by Nginx |
 | Unpaid-order expiry | not scheduled | `expire-orders` service every 5 minutes |
 | `DJANGO_ENV` | `development` | `production` |
 | `DJANGO_DEBUG` | `True` | forced `False` when `DJANGO_ENV=production` |
@@ -203,17 +203,23 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
    `migrate --noinput` when `RUN_MIGRATIONS=1` (Production web default), then
    collects static files when `COLLECT_STATIC=1`. The `expire-orders` worker
    sets `RUN_MIGRATIONS=0` so it does not race schema updates.
-5. After `web` is healthy, Compose starts `expire-orders` and Nginx.
-   `expire-orders` is Production-only and is not published on a host port.
-   Web and Nginx healthchecks request `/foods/` and send
-   `Host: $DJANGO_HEALTHCHECK_HOST`. Both services receive that value from
-   the same required Compose interpolation. The host must already be listed
-   in `DJANGO_ALLOWED_HOSTS`. A missing, empty, or unmatched host fails
-   Production startup instead of reporting a healthy service.
-6. Nginx publishes ports 80 and 443, proxies to `web:8000`, serves `/static/`
-   and `/media/`, overwrites forwarded headers, and applies request limits.
-   TLS on 443 activates only when certificate files are mounted.
+5. After `web` is healthy, Compose builds/runs the one-shot `frontend`
+   service (Vite production build into the `frontend_dist` volume), then
+   starts `expire-orders` and Nginx. `expire-orders` is Production-only and
+   is not published on a host port. Web and Nginx healthchecks request
+   `/foods/` and send `Host: $DJANGO_HEALTHCHECK_HOST`. Both services receive
+   that value from the same required Compose interpolation. The host must
+   already be listed in `DJANGO_ALLOWED_HOSTS`. A missing, empty, or
+   unmatched host fails Production startup instead of reporting a healthy
+   service.
+6. Nginx publishes ports 80 and 443, proxies API paths to `web:8000`, serves
+   the SPA from `frontend_dist`, serves `/static/` and `/media/`, overwrites
+   forwarded headers, and applies request limits. Payment result paths such
+   as `/payment/success` are SPA routes. TLS on 443 activates only when
+   certificate files are mounted.
 7. Gunicorn is not published on a host port in the Production overlay.
+   Leave `VITE_API_BASE_URL` empty so the SPA calls the same origin through
+   Nginx. Set it only when the SPA is hosted on a different origin.
 
 ## HTTPS later
 
