@@ -193,8 +193,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec web python 
    SMTP (`DJANGO_EMAIL_HOST`, user, password, `DJANGO_DEFAULT_FROM_EMAIL`),
    live Zarinpal settings, and matching public URL/CORS origins. See the
    checklist at the end of `.env.example`.
-2. Confirm the existing MySQL volume is the intended data volume. Do not delete
-   or recreate volumes as part of a normal start.
+2. Confirm the MySQL named volume is the intended data volume. Compose creates
+   it on first start when missing. Do not delete or recreate volumes as part of
+   a normal start.
 3. Start the Production stack with both Compose files so Gunicorn becomes
    healthy before Nginx starts:
 

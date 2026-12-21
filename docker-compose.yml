@@ -20,7 +20,7 @@ services:
       MYSQL_USER: ${DJANGO_DATABASE_USER}
       MYSQL_PASSWORD: ${DJANGO_DATABASE_PASSWORD}
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -32,5 +32,6 @@ services:
 
 volumes:
   mysql_data:
-    external: true
+    # Named volume managed by Compose. Reuses this name if it already exists
+    # on the host so current data keeps working without external: true.
     name: b4f17cf83e4ab9eb4e5860513c2603ed12b9eaca30ed817291d513524cd0bf8a
