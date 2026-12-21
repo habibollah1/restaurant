@@ -1,0 +1,26 @@
+services:
+  web:
+    command: ["gunicorn", "--config", "/code/gunicorn.conf.py"]
+    environment:
+      DJANGO_ENV: production
+      DJANGO_DEBUG: "False"
+      COLLECT_STATIC: "1"
+    volumes: !override
+      - media_data:/code/media
+      - static_data:/code/staticfiles
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/foods/', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  media_data:
+  static_data:
