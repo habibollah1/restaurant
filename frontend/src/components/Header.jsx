@@ -9,9 +9,9 @@ import { getCurrentUser, logout } from '../services/auth'
 const navItems = [
   { to: '/', label: 'صفحه اصلی', end: true, type: 'nav' },
   { to: '/menu', label: 'منو', type: 'nav' },
-  { to: '/about', label: 'درباره ما', type: 'nav' },
-  { to: '/about', label: 'قوانین و مقررات', type: 'link' },
-  { to: '/#contact', label: 'تماس با ما', type: 'hash' },
+  { hash: '#footer-about', label: 'درباره ما', type: 'hash' },
+  { hash: '#footer-terms', label: 'قوانین و مقررات', type: 'hash' },
+  { hash: '#contact', label: 'تماس با ما', type: 'hash' },
 ]
 
 function navLinkClass({ isActive }) {
@@ -37,8 +37,21 @@ function Header() {
   const loggingOutRef = useRef(false)
   const badgeLabel = itemCount > 0 ? itemCount.toLocaleString('fa-IR') : null
   const accountHref = isAuthenticated ? '/profile' : '/login'
-  const contactActive =
-    location.pathname === '/' && location.hash === '#contact'
+  const accountLabel = isAuthenticated ? 'حساب کاربری' : 'ورود'
+  function footerLinkTarget(hash) {
+    return { pathname: location.pathname, hash }
+  }
+
+  function scrollToFooterSection(event, hash) {
+    setMenuOpen(false)
+    if (location.hash !== hash) return
+
+    const target = document.getElementById(hash.slice(1))
+    if (!target) return
+
+    event.preventDefault()
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -124,19 +137,20 @@ function Header() {
           {navItems.map((item) => {
             if (item.type === 'hash') {
               return (
-                <a
+                <Link
                   key={item.label}
-                  href={item.to}
+                  to={footerLinkTarget(item.hash)}
+                  onClick={(event) => scrollToFooterSection(event, item.hash)}
                   className={[
                     plainNavClass,
                     'relative pb-0.5',
-                    contactActive
+                    location.hash === item.hash
                       ? 'text-ink after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-forest'
                       : '',
                   ].join(' ')}
                 >
                   {item.label}
-                </a>
+                </Link>
               )
             }
             if (item.type === 'link') {
@@ -183,18 +197,17 @@ function Header() {
               title={
                 isAuthenticated && profile.subject === subject
                   ? profile.label || 'حساب کاربری'
-                  : 'حساب کاربری'
+                  : accountLabel
               }
             >
               <UserIcon />
-              <span>حساب کاربری</span>
-              <ChevronIcon />
+              <span>{accountLabel}</span>
             </Link>
 
             <Link
               to={accountHref}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-ink transition-colors hover:text-forest sm:hidden"
-              aria-label="حساب کاربری"
+              aria-label={accountLabel}
             >
               <UserIcon />
             </Link>
@@ -234,14 +247,14 @@ function Header() {
             {navItems.map((item) => {
               if (item.type === 'hash') {
                 return (
-                  <a
+                  <Link
                     key={item.label}
-                    href={item.to}
+                    to={footerLinkTarget(item.hash)}
                     className={`${plainNavClass} w-full justify-start rounded-lg px-3`}
-                    onClick={() => setMenuOpen(false)}
+                    onClick={(event) => scrollToFooterSection(event, item.hash)}
                   >
                     {item.label}
-                  </a>
+                  </Link>
                 )
               }
               if (item.type === 'link') {
@@ -344,23 +357,6 @@ function UserIcon() {
     >
       <circle cx="12" cy="8" r="3.2" />
       <path d="M5 19c1.4-3 3.8-4.5 7-4.5S17.6 16 19 19" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function ChevronIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-      className="shrink-0 opacity-70"
-    >
-      <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

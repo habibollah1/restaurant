@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo'
 import Button from '../components/ui/Button'
-import heroFeast from '../assets/illustrations/hero-feast.svg'
+import signupBackground from '../../docs/design-references/signup-references.png'
+import './register-page.css'
 import { restaurantName } from '../data/homeSampleData'
 import { ApiError } from '../services/api'
 import { useAuthSession } from '../context/AuthSessionContext'
@@ -13,12 +14,6 @@ const ADDRESS_MAX = 100
 /** Django AUTH_PASSWORD_VALIDATORS → MinimumLengthValidator default. */
 const PASSWORD_MIN_LENGTH = 8
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const brandHighlights = [
-  { id: 'atmosphere', title: 'محیط دلنشین', icon: 'heart' },
-  { id: 'quality', title: 'کیفیت ممتاز', icon: 'diamond' },
-  { id: 'food', title: 'غذای اصیل ایرانی', icon: 'cloche' },
-]
 
 function translateFieldMessage(field, raw) {
   const text = String(raw || '')
@@ -98,41 +93,6 @@ function resolveRegisterFormError(error, fieldErrors) {
     return 'ثبت‌نام ناموفق بود. لطفاً دوباره تلاش کنید.'
   }
   return 'ثبت‌نام ناموفق بود. لطفاً دوباره تلاش کنید.'
-}
-
-function BrandHighlightIcon({ type }) {
-  const common = {
-    width: 22,
-    height: 22,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: '1.6',
-    'aria-hidden': true,
-  }
-
-  if (type === 'heart') {
-    return (
-      <svg {...common}>
-        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />
-      </svg>
-    )
-  }
-  if (type === 'diamond') {
-    return (
-      <svg {...common}>
-        <path d="M3 9.5 7.5 4h9L21 9.5 12 20 3 9.5Z" />
-        <path d="M3 9.5h18" />
-      </svg>
-    )
-  }
-  return (
-    <svg {...common}>
-      <path d="M7 11h10v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7Z" />
-      <path d="M8 11V9a4 4 0 0 1 8 0v2" />
-      <path d="M9 7h6" />
-    </svg>
-  )
 }
 
 function RegisterPage() {
@@ -257,80 +217,51 @@ function RegisterPage() {
   const loginLinkState = carryAuthState(location.state)
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-primary text-text">
+    <div className="register-page relative min-h-screen overflow-x-clip bg-primary text-text">
       <div
         dir="ltr"
-        className="relative grid min-h-screen w-full lg:grid-cols-2"
+        className="register-page__stage relative grid min-h-screen w-full lg:grid-cols-2"
       >
+        <img
+          src={signupBackground}
+          alt=""
+          aria-hidden="true"
+          className="register-page__photo pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+
         {/* Brand — physical LEFT */}
         <section
           dir="rtl"
-          className="relative order-2 flex flex-col justify-between overflow-hidden bg-forest px-6 py-8 text-ivory sm:px-8 sm:py-10 lg:order-1 lg:min-h-screen lg:px-10 lg:py-12"
+          className="register-page__brand relative order-2 z-10 flex flex-col justify-between overflow-visible px-6 py-8 text-ivory sm:px-8 sm:py-10 lg:order-1 lg:min-h-screen lg:px-10 lg:py-12"
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_15%,rgba(217,154,69,0.28),transparent_50%),linear-gradient(165deg,rgba(12,36,28,0.15),rgba(12,36,28,0.82))]"
-          />
-          <img
-            src={heroFeast}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] w-full object-cover object-bottom opacity-60 mix-blend-luminosity lg:h-[60%]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-forest via-forest/50 to-forest/25"
-          />
-
-          <div className="relative z-10 flex flex-col items-start gap-2">
+          <div className="register-page__logo relative z-10 flex translate-x-[5.5rem] translate-y-12 flex-col items-center gap-2 sm:translate-x-[11rem]">
             <BrandLogo className="h-14 w-14 shrink-0 ring-1 ring-accent/45" />
-            <p className="text-xl font-extrabold tracking-tight text-ivory">
+            <p className="text-3xl font-extrabold tracking-tight text-ivory">
               {restaurantName}
             </p>
           </div>
 
-          <div className="relative z-10 mt-10 max-w-lg space-y-5 lg:mt-0 lg:mb-10">
-            <h1 className="text-3xl font-extrabold leading-snug sm:text-[2.15rem]">
+          <div className="register-page__welcome relative z-10 mt-32 max-w-lg -translate-y-14 translate-x-0 space-y-5 sm:translate-x-8 lg:mt-0 lg:mb-10 lg:translate-x-16">
+            <h1 className="register-page__title text-3xl font-extrabold leading-snug sm:text-[2.15rem]">
               به خانواده بزرگ{' '}
               <span className="text-accent">رستوران پارسیان</span> بپیوندید
             </h1>
-            <p className="text-sm leading-7 text-sage/95 sm:text-base">
+            <p className="register-page__lead text-sm leading-7 text-sage/95 sm:text-base">
               تجربه‌ای فراموش‌نشدنی از طعم اصیل ایرانی
             </p>
-
-            <ul className="grid grid-cols-3 gap-2 pt-2 sm:gap-3">
-              {brandHighlights.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col items-center gap-2 rounded-2xl border border-accent/25 bg-forest/45 px-2 py-3 text-center backdrop-blur-sm"
-                >
-                  <span className="text-accent">
-                    <BrandHighlightIcon type={item.icon} />
-                  </span>
-                  <span className="text-[10px] font-semibold leading-4 text-ivory sm:text-[11px]">
-                    {item.title}
-                  </span>
-                </li>
-              ))}
-            </ul>
           </div>
 
-          <div className="relative z-10 mt-8 h-2 lg:mt-0" aria-hidden="true" />
+          <div className="register-page__spacer relative z-10 mt-8 h-2 lg:mt-0" aria-hidden="true" />
         </section>
 
         {/* Form — physical RIGHT */}
         <section
           dir="rtl"
-          className="relative order-1 flex flex-col justify-center bg-background px-4 py-8 sm:px-8 lg:order-2 lg:px-12 lg:py-10"
+          className="register-page__panel relative order-1 z-10 flex flex-col justify-center px-4 py-8 sm:px-8 lg:order-2 lg:px-12 lg:py-10"
         >
-          <div
-            aria-hidden="true"
-            className="persian-motif pointer-events-none absolute inset-0 opacity-25"
-          />
-
           <div className="relative mx-auto w-full max-w-[26rem]">
-            <div className="rounded-card border border-border bg-surface-elevated p-6 shadow-overlay sm:p-8">
-              <header className="mb-6 space-y-2 text-center">
+            <div className="register-page__card rounded-card border border-border bg-surface-elevated p-4 shadow-overlay sm:p-5">
+              <header className="register-page__card-header mb-3 space-y-1 text-center">
                 <div
                   aria-hidden="true"
                   className="mx-auto mb-1 text-accent"
@@ -348,7 +279,7 @@ function RegisterPage() {
               <form
                 id="register-form"
                 name="register-form"
-                className="space-y-4"
+                className="space-y-2.5"
                 onSubmit={handleSubmit}
                 noValidate
                 autoComplete="on"
@@ -386,27 +317,29 @@ function RegisterPage() {
                   icon={<MailIcon />}
                 />
 
-                <Field
-                  id="register-first-name"
-                  label="نام"
-                  value={firstName}
-                  onChange={setFirstName}
-                  disabled={submitting}
-                  autoComplete="section-register given-name"
-                  placeholder="نام"
-                  icon={<UserIcon />}
-                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    id="register-first-name"
+                    label="نام"
+                    value={firstName}
+                    onChange={setFirstName}
+                    disabled={submitting}
+                    autoComplete="section-register given-name"
+                    placeholder="نام"
+                    icon={<UserIcon />}
+                  />
 
-                <Field
-                  id="register-last-name"
-                  label="نام خانوادگی"
-                  value={lastName}
-                  onChange={setLastName}
-                  disabled={submitting}
-                  autoComplete="section-register family-name"
-                  placeholder="نام خانوادگی"
-                  icon={<UserIcon />}
-                />
+                  <Field
+                    id="register-last-name"
+                    label="نام خانوادگی"
+                    value={lastName}
+                    onChange={setLastName}
+                    disabled={submitting}
+                    autoComplete="section-register family-name"
+                    placeholder="نام خانوادگی"
+                    icon={<UserIcon />}
+                  />
+                </div>
 
                 <Field
                   id="register-address"
@@ -476,7 +409,7 @@ function RegisterPage() {
                 </Button>
               </form>
 
-              <p className="mt-5 text-center text-sm text-muted">
+              <p className="mt-3 text-center text-sm text-muted">
                 قبلاً حساب کاربری دارید؟{' '}
                 <Link
                   to="/login"
@@ -518,7 +451,7 @@ function Field({
   hint,
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="block text-sm font-medium text-ink">
           {label}
@@ -577,7 +510,7 @@ function PasswordField({
   required = false,
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
         {required ? <RequiredMark /> : null}

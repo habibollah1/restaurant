@@ -422,3 +422,166 @@
     transform: none;
   }
 }
+
+/* Mobile layout: logo above the login form, compact introduction below it. */
+@media (max-width: 560px) {
+  .login-page {
+    min-height: 0;
+    background: #fff7e8;
+  }
+
+  .login-page__stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    align-content: start;
+    min-height: 0;
+    gap: 0;
+  }
+
+  .login-page__brand {
+    display: contents;
+  }
+
+  .login-page__logo {
+    order: 1;
+    justify-self: center;
+    width: fit-content;
+    margin: 0.55rem auto 0.4rem;
+    transform: none;
+    color: #174a35;
+  }
+
+  .login-page__mark {
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+
+  .login-page__brand-name {
+    color: #174a35;
+    font-size: 1.2rem;
+  }
+
+  .login-page__brand-slogan {
+    color: #8a6428;
+  }
+
+  .login-page__panel {
+    order: 2;
+    align-items: stretch;
+    padding: 0 1rem 0.85rem;
+  }
+
+  .login-page__card {
+    width: 100%;
+    margin-inline: auto;
+    padding: 0.95rem 1rem 0.85rem;
+    transform: none;
+  }
+
+  .login-page__card header {
+    margin-bottom: 0.7rem;
+  }
+
+  .login-page__card h2 {
+    font-size: 1.25rem;
+  }
+
+  .login-page__card form > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.7rem;
+  }
+
+  .login-page__card .my-6 {
+    margin-block: 0.65rem;
+  }
+
+  .login-page__home {
+    margin-top: 0.45rem;
+  }
+
+  .login-page__photo {
+    top: auto;
+    bottom: 0;
+    height: 17rem;
+    object-position: left 58%;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+  }
+
+  .login-page__wash {
+    background: linear-gradient(
+      180deg,
+      #fff7e8 0%,
+      #fff7e8 58%,
+      rgb(255 247 232 / 0.72) 70%,
+      rgb(6 47 32 / 0.08) 100%
+    );
+  }
+
+  .login-page__shade {
+    background: linear-gradient(
+      180deg,
+      transparent 55%,
+      rgb(6 47 32 / 0.35) 78%,
+      rgb(6 47 32 / 0.72) 100%
+    );
+  }
+
+  .login-page__welcome {
+    order: 3;
+    position: relative;
+    z-index: 1;
+    width: calc(100% - 2rem);
+    max-width: 24rem;
+    margin: 0.15rem auto 0;
+    padding: 0.35rem 0.5rem 0.2rem;
+    text-align: center;
+    transform: none;
+  }
+
+  .login-page__title {
+    font-size: 1.28rem;
+    line-height: 1.5;
+  }
+
+  .login-page__lead {
+    margin-top: 0.3rem;
+    font-size: 0.88rem;
+    line-height: 1.65;
+  }
+
+  .login-page__menu {
+    min-height: 2.25rem;
+    margin-top: 0.45rem;
+    padding: 0.3rem 1rem;
+    font-size: 0.86rem;
+  }
+
+  .login-page__benefits {
+    order: 4;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-self: stretch;
+    width: calc(100% - 2rem);
+    margin: 0.4rem auto 0.4rem;
+    gap: 0.4rem;
+    direction: rtl;
+    transform: none;
+  }
+
+  .login-page__benefit,
+  .login-page__benefit:first-child,
+  .login-page__benefit:not(:last-child) {
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.25rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid rgb(255 255 255 / 0.28);
+    border-radius: 0.85rem;
+    background: rgb(6 47 32 / 0.55);
+    font-size: 0.82rem;
+    white-space: nowrap;
+  }
+}

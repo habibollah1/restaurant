@@ -1,0 +1,97 @@
+/* Mobile layout: logo above the registration form, compact introduction below it. */
+@media (max-width: 560px) {
+  .register-page {
+    min-height: 0;
+    background: #fff7e8;
+  }
+
+  .register-page__stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 0;
+  }
+
+  .register-page__brand {
+    display: contents;
+  }
+
+  .register-page__logo {
+    order: 1;
+    justify-self: center;
+    margin: 0.55rem auto 0.4rem;
+    translate: none;
+    color: #174a35;
+  }
+
+  .register-page__logo svg {
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+
+  .register-page__logo p {
+    color: #174a35;
+    font-size: 1.2rem;
+  }
+
+  .register-page__panel {
+    order: 2;
+    padding: 0 1rem 0.85rem;
+  }
+
+  .register-page__card {
+    padding: 0.95rem 1rem 0.85rem;
+    background: #fffaf1;
+  }
+
+  .register-page__card-header {
+    margin-bottom: 0.7rem;
+  }
+
+  .register-page__card-header h2 {
+    font-size: 1.25rem;
+  }
+
+  .register-page__photo {
+    top: auto;
+    bottom: 0;
+    height: 15rem;
+    object-position: left 58%;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 100%);
+  }
+
+  .register-page__welcome {
+    order: 3;
+    position: relative;
+    z-index: 1;
+    width: calc(100% - 2rem);
+    max-width: 24rem;
+    margin: 0.15rem auto 0.8rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 1rem;
+    background: rgb(6 47 32 / 0.62);
+    text-align: center;
+    translate: none;
+  }
+
+  .register-page__welcome > * + * {
+    margin-top: 0.3rem;
+  }
+
+  .register-page__title {
+    color: #fff;
+    font-size: 1.2rem;
+    line-height: 1.5;
+  }
+
+  .register-page__lead {
+    color: #f5f0e7;
+    font-size: 0.88rem;
+    line-height: 1.65;
+  }
+
+  .register-page__spacer {
+    display: none;
+  }
+}

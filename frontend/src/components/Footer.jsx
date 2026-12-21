@@ -200,7 +200,17 @@ function Footer() {
             </h2>
             <ul className="site-footer__links">
               {quickLinks.map((item) => (
-                <li key={item.label}>
+                <li
+                  key={item.label}
+                  id={
+                    item.label === 'درباره ما'
+                      ? 'footer-about'
+                      : item.label === 'قوانین و مقررات'
+                        ? 'footer-terms'
+                        : undefined
+                  }
+                  className="scroll-mt-24"
+                >
                   <Link className="site-footer__link" to={item.to}>
                     {item.label}
                   </Link>

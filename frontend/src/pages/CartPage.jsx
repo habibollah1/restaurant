@@ -195,7 +195,10 @@ function CartPage() {
               </ul>
             </div>
 
-            <Card as="aside" className="space-y-4 p-5">
+            <Card
+              as="aside"
+              className="sticky bottom-4 z-10 space-y-4 p-5 lg:top-28 lg:bottom-auto"
+            >
               <h2 className="text-lg font-extrabold text-ink">خلاصه سفارش</h2>
 
               <dl className="space-y-3 text-sm">
