@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework import status, mixins
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotAuthenticated, NotFound, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny
 from rest_framework.throttling import ScopedRateThrottle
 from collections import defaultdict
@@ -295,8 +295,11 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
     def get_permissions(self):
         if self.action == 'create':
             return [AllowAny()]
-        if self.action == 'merge':
+        if self.action in ('merge', 'apply_coupon'):
             return [IsAuthenticated()]
+        if self.action == 'current':
+            # current() itself accepts either JWT or a valid guest token.
+            return [AllowAny()]
         return [IsCartOwnerOrGuest()]
 
     def get_throttles(self):
@@ -325,28 +328,60 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
         ).prefetch_related('items__food')
 
     def get_customer(self):
+        user = self.request.user
+        if user is None or not user.is_authenticated:
+            raise NotAuthenticated()
+
         return get_object_or_404(
             Customer,
-            user=self.request.user
+            user=user
         )
 
+    def get_guest_token(self):
+        token = self.request.headers.get('X-Cart-Token')
+        if token is None:
+            return None
+
+        token = token.strip()
+        return token or None
+
     @extend_schema(
-        summary="Current authenticated customer cart",
+        summary="Current cart",
         description=(
             "Returns the active cart for the logged-in customer, creating "
-            "one if needed. Path is `/carts/current/` (not `/carts/me/`). "
-            "Requires JWT; guests should create a cart via `POST /carts/`."
+            "one if needed. A guest may call the same path with a valid "
+            "`X-Cart-Token` and receives only the cart owned by that token. "
+            "A cart id alone is not enough. Requests without JWT and without "
+            "a valid guest token are rejected."
         ),
+        parameters=[GUEST_CART_TOKEN_PARAMETER],
         responses={200: CartSerializer},
     )
     @action(detail=False, methods=['GET'])
     def current(self, request):
-        customer = self.get_customer()
+        if request.user.is_authenticated:
+            customer = self.get_customer()
 
-        cart = get_or_create_active_customer_cart(customer)
-        cart = Cart.objects.prefetch_related(
-            'items__food'
-        ).get(pk=cart.pk)
+            cart = get_or_create_active_customer_cart(customer)
+            cart = Cart.objects.prefetch_related(
+                'items__food'
+            ).get(pk=cart.pk)
+
+            serializer = self.get_serializer(cart)
+            return Response(serializer.data)
+
+        guest_token = self.get_guest_token()
+        if not guest_token:
+            raise NotAuthenticated()
+
+        cart = Cart.objects.filter(
+            customer__isnull=True,
+            guest_token=guest_token,
+            is_active=True
+        ).prefetch_related('items__food').first()
+
+        if cart is None:
+            raise NotAuthenticated()
 
         serializer = self.get_serializer(cart)
         return Response(serializer.data)
@@ -363,6 +398,9 @@ class CartViewSet(mixins.RetrieveModelMixin, mixins.CreateModelMixin, GenericVie
     @action(detail=True, methods=['POST'])
     @transaction.atomic
     def apply_coupon(self, request, pk=None):
+        if not request.user.is_authenticated:
+            raise NotAuthenticated()
+
         customer = self.get_customer()
 
         cart = get_object_or_404(
