@@ -386,15 +386,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 INTERNAL_IPS = ['127.0.0.1', ]
 import socket
 
-# LocMem is process-local. Production currently runs multiple Gunicorn
-# workers, so DRF throttle counters are not shared across workers.
-# A shared cache such as Redis is required before throttle limits can be
-# treated as cluster-wide. Do not switch backends without an explicit
-# architecture decision.
+# DatabaseCache is shared across Gunicorn workers via MySQL. LocMem would
+# give each worker its own throttle counters. createcachetable (entrypoint /
+# migration) must create the table named in LOCATION before traffic starts.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "parsian-local",
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "parsian_cache",
     }
 }
 

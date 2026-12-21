@@ -165,11 +165,27 @@ class ProductionSecuritySettingsTests(SimpleTestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("DJANGO_CORS_ALLOWED_ORIGINS", result.stderr)
 
-    def test_throttle_cache_is_locmem(self):
+    def test_throttle_cache_is_database_cache(self):
         self.assertEqual(
             settings.CACHES["default"]["BACKEND"],
-            "django.core.cache.backends.locmem.LocMemCache",
+            "django.core.cache.backends.db.DatabaseCache",
         )
+        self.assertEqual(
+            settings.CACHES["default"]["LOCATION"],
+            "parsian_cache",
+        )
+
+        result = _run_settings_probe(
+            PRODUCTION_PROBE_ENV,
+            "print(settings.CACHES['default']['BACKEND'])\n"
+            "print(settings.CACHES['default']['LOCATION'])\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "django.core.cache.backends.db.DatabaseCache",
+            result.stdout,
+        )
+        self.assertIn("parsian_cache", result.stdout)
 
 
 class ProductionDocsAndHeaderTests(TestCase):

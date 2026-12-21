@@ -243,18 +243,20 @@ Until that happens, Production may use matching `http://` origins while SSL
 redirect stays off. Live Zarinpal callbacks need a reachable HTTPS
 `PUBLIC_BACKEND_URL`, so enable TLS before taking real payments.
 
-## Redis and cache
+## Cache and throttles
 
-The project currently uses Django's local-memory cache:
+DRF throttles use Django's database cache so counters are shared across the
+three Gunicorn workers:
 
 ```text
-django.core.cache.backends.locmem.LocMemCache
+django.core.cache.backends.db.DatabaseCache
+LOCATION=parsian_cache
 ```
 
-Gunicorn is configured with 3 workers. LocMem is process-local, so DRF throttle
-counters are not shared across workers. Nginx request limits still apply in
-front of Gunicorn. Redis is not part of the current architecture and should not
-be added without an explicit decision.
+`docker/entrypoint.sh` runs `migrate` then `createcachetable` before the app
+starts. Nginx request limits still apply in front of Gunicorn. Redis is not
+part of the current architecture and should not be added without an explicit
+decision.
 
 ## What has not been tested live
 
@@ -264,7 +266,6 @@ The following have not been executed as real Production operations:
 - Real HTTPS with a domain and certificate
 - A real Zarinpal payment
 - Real SMTP delivery to a user mailbox
-- Shared-cache throttling across Gunicorn workers
 - The commented HTTPS Nginx example as a live listener
 
 Local checks can validate settings, unit tests, and Compose file structure.
