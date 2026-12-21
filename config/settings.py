@@ -105,7 +105,7 @@ def _validate_absolute_base_url(raw_value, *, setting_name, require_https):
     Validate an absolute origin/base URL used for redirects or public callbacks.
 
     Rejects empty values, credentials in the URL, relative URLs, and
-    non-http(s) schemes. Production requires HTTPS.
+    non-http(s) schemes. HTTPS is required when require_https is True.
     """
     value = str(raw_value).strip()
     if not value:
@@ -121,7 +121,8 @@ def _validate_absolute_base_url(raw_value, *, setting_name, require_https):
 
     if require_https and parsed.scheme != "https":
         raise ImproperlyConfigured(
-            f"{setting_name} must use https when DEBUG is False."
+            f"{setting_name} must use https when "
+            "DJANGO_SECURE_SSL_REDIRECT is enabled."
         )
 
     if not parsed.netloc:
@@ -150,6 +151,18 @@ def _validate_absolute_base_url(raw_value, *, setting_name, require_https):
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
+# Environment-controlled production/security settings.
+# Safe defaults keep local development working.
+# HTTPS redirect and Secure cookies stay off until a real certificate exists.
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", False)
+CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", False)
+
+# Public browser destinations / callback origins must use HTTPS only after
+# TLS redirect is enabled. HTTP Production (port 80 only) may use http://.
+REQUIRE_HTTPS_ORIGINS = (not DEBUG) and SECURE_SSL_REDIRECT
+
+
 def _load_absolute_base_url(name, *, debug_default):
     raw = os.getenv(name)
     if raw is None or str(raw).strip() == "":
@@ -162,7 +175,7 @@ def _load_absolute_base_url(name, *, debug_default):
     return _validate_absolute_base_url(
         raw,
         setting_name=name,
-        require_https=not DEBUG,
+        require_https=REQUIRE_HTTPS_ORIGINS,
     )
 
 
@@ -176,13 +189,6 @@ PUBLIC_BACKEND_URL = _load_absolute_base_url(
     "PUBLIC_BACKEND_URL",
     debug_default="http://localhost:8000",
 )
-
-# Environment-controlled production/security settings.
-# Safe defaults keep local development working.
-# HTTPS redirect and Secure cookies stay off until a real certificate exists.
-SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
-SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", False)
-CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", False)
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -608,9 +614,10 @@ def _validate_production_configuration():
         raise ImproperlyConfigured(
             "DJANGO_CSRF_TRUSTED_ORIGINS must be set when DEBUG is False."
         )
-    _validate_https_origins(
+    _validate_trusted_origins(
         CSRF_TRUSTED_ORIGINS,
         setting_name="DJANGO_CSRF_TRUSTED_ORIGINS",
+        require_https=REQUIRE_HTTPS_ORIGINS,
     )
 
     if not CORS_ALLOWED_ORIGINS:
@@ -621,9 +628,10 @@ def _validate_production_configuration():
         raise ImproperlyConfigured(
             "DJANGO_CORS_ALLOWED_ORIGINS must not contain '*'."
         )
-    _validate_https_origins(
+    _validate_trusted_origins(
         CORS_ALLOWED_ORIGINS,
         setting_name="DJANGO_CORS_ALLOWED_ORIGINS",
+        require_https=REQUIRE_HTTPS_ORIGINS,
     )
 
     if not SECURE_PROXY_SSL_HEADER:
@@ -690,12 +698,18 @@ def _validate_production_configuration():
         )
 
 
-def _validate_https_origins(origins, *, setting_name):
+def _validate_trusted_origins(origins, *, setting_name, require_https):
+    allowed_schemes = {"https"} if require_https else {"http", "https"}
     for origin in origins:
         parsed = urlparse(origin)
-        if parsed.scheme != "https" or not parsed.netloc:
+        if parsed.scheme not in allowed_schemes or not parsed.netloc:
+            if require_https:
+                raise ImproperlyConfigured(
+                    f"{setting_name} must contain https origins when "
+                    "DJANGO_SECURE_SSL_REDIRECT is enabled."
+                )
             raise ImproperlyConfigured(
-                f"{setting_name} must contain https origins when DEBUG is False."
+                f"{setting_name} must contain http or https origins."
             )
         if parsed.username is not None or parsed.password is not None:
             raise ImproperlyConfigured(

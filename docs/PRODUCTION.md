@@ -24,9 +24,9 @@ loaded by `config/settings.py`.
 | Database port | `127.0.0.1:3307` | unpublished |
 | Email | console backend by default | SMTP required |
 | Zarinpal | sandbox may stay `true` | `ZARINPAL_SANDBOX` must be explicitly `false` |
-| CORS / CSRF / callback URLs | localhost HTTP is allowed | HTTPS origins required |
+| CORS / CSRF / callback URLs | localhost HTTP is allowed | Match TLS mode: HTTP origins while SSL redirect is off; HTTPS required after TLS is enabled |
 | Swagger `/api/docs/` and `/api/schema/` | public | staff only |
-| HTTPS redirect, Secure cookies, HSTS | off | remain off until a real certificate exists |
+| HTTPS redirect, Secure cookies, HSTS | off | off until certificates exist; then enable together |
 
 `DJANGO_ENV=production` forces `DEBUG=False` even if `DJANGO_DEBUG=True`.
 When `DEBUG` is False, `config/settings.py` refuses to start unless the
@@ -62,16 +62,19 @@ These checks run when `DEBUG` is False.
 
 | Variable | Role |
 | --- | --- |
-| `FRONTEND_BASE_URL` | Browser origin used after the Zarinpal callback. Required when debug is off. Must be an HTTPS origin without path, query, fragment, or userinfo. |
-| `PUBLIC_BACKEND_URL` | Public API origin used to build the Zarinpal callback URL. Same HTTPS origin rules as `FRONTEND_BASE_URL`. |
-| `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call the API. Required, HTTPS-only, and must not contain `*` when debug is off. Credentials stay disabled. |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated HTTPS origins trusted for CSRF, including admin login. Required when debug is off. |
+| `FRONTEND_BASE_URL` | Browser origin used after the Zarinpal callback. Required when debug is off. Origin only (no path, query, fragment, or userinfo). Must be HTTPS when `DJANGO_SECURE_SSL_REDIRECT` is True; HTTP is allowed while TLS redirect stays off. |
+| `PUBLIC_BACKEND_URL` | Public API origin used to build the Zarinpal callback URL. Same scheme rules as `FRONTEND_BASE_URL`. |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call the API. Required when debug is off and must not contain `*`. Scheme must match TLS mode. Credentials stay disabled. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated origins trusted for CSRF, including admin login. Required when debug is off. Scheme must match TLS mode. |
 
 ### HTTPS and proxy
 
-Current Production Nginx listens on HTTP port 80 only. There is no domain or
-certificate in this repository. Keep redirect, Secure cookies, and HSTS off
-until HTTPS actually terminates.
+Production Nginx always publishes ports 80 and 443. Port 80 serves the API and
+ACME challenges. Port 443 is enabled automatically when
+`nginx/certs/fullchain.pem` and `nginx/certs/privkey.pem` are present
+(`nginx/entrypoint.sh` copies `https.conf.template`). Keep redirect, Secure
+cookies, and HSTS off until those certificates exist and public URLs use
+`https://`.
 
 | Variable | Role |
 | --- | --- |
@@ -207,27 +210,27 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
    the same required Compose interpolation. The host must already be listed
    in `DJANGO_ALLOWED_HOSTS`. A missing, empty, or unmatched host fails
    Production startup instead of reporting a healthy service.
-6. Nginx publishes port 80, proxies to `web:8000`, serves `/static/` and
-   `/media/`, overwrites forwarded headers, and applies request limits.
+6. Nginx publishes ports 80 and 443, proxies to `web:8000`, serves `/static/`
+   and `/media/`, overwrites forwarded headers, and applies request limits.
+   TLS on 443 activates only when certificate files are mounted.
 7. Gunicorn is not published on a host port in the Production overlay.
-
-The current Nginx config is HTTP-only. `nginx/https.conf.example` is not loaded.
 
 ## HTTPS later
 
 Do this only after a real domain and certificate exist:
 
-1. Place certificates under `nginx/certs/`.
-2. Enable an HTTPS server config based on `nginx/https.conf.example`.
+1. Place `fullchain.pem` and `privkey.pem` under `nginx/certs/`.
+2. Restart Nginx so `entrypoint.sh` loads `https.conf.template` on port 443.
 3. Point `FRONTEND_BASE_URL`, `PUBLIC_BACKEND_URL`, CORS origins, CSRF origins,
    and `DJANGO_ALLOWED_HOSTS` at the real HTTPS names.
 4. Set `DJANGO_SECURE_SSL_REDIRECT=True`, both Secure cookie flags to True, and
-   a positive `DJANGO_SECURE_HSTS_SECONDS`.
+   a positive `DJANGO_SECURE_HSTS_SECONDS`. Django then rejects HTTP origins.
 5. Keep `DJANGO_SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https`.
 6. Restart only the services that must reload config. Do not delete volumes.
 
-Until that happens, Production can still start on HTTP, but the URL, CORS, and
-CSRF values must already be HTTPS origins because debug is off.
+Until that happens, Production may use matching `http://` origins while SSL
+redirect stays off. Live Zarinpal callbacks need a reachable HTTPS
+`PUBLIC_BACKEND_URL`, so enable TLS before taking real payments.
 
 ## Redis and cache
 

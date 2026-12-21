@@ -144,8 +144,22 @@ class ProductionSecuritySettingsTests(SimpleTestCase):
         self.assertIn("DJANGO_EMAIL_HOST", result.stderr)
         self.assertNotIn("super-secret-smtp-password", result.stderr)
 
-    def test_production_rejects_http_cors_origin(self):
+    def test_production_allows_http_cors_when_ssl_redirect_is_off(self):
         extra = dict(PRODUCTION_PROBE_ENV)
+        extra["FRONTEND_BASE_URL"] = "http://parsian.example"
+        extra["PUBLIC_BACKEND_URL"] = "http://api.parsian.example"
+        extra["DJANGO_CORS_ALLOWED_ORIGINS"] = "http://parsian.example"
+        extra["DJANGO_CSRF_TRUSTED_ORIGINS"] = "http://parsian.example"
+        result = _run_settings_probe(extra, "print('loaded')\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("loaded", result.stdout)
+
+    def test_production_rejects_http_cors_when_ssl_redirect_is_on(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_SECURE_SSL_REDIRECT"] = "True"
+        extra["DJANGO_SESSION_COOKIE_SECURE"] = "True"
+        extra["DJANGO_CSRF_COOKIE_SECURE"] = "True"
+        extra["DJANGO_SECURE_HSTS_SECONDS"] = "31536000"
         extra["DJANGO_CORS_ALLOWED_ORIGINS"] = "http://parsian.example"
         result = _run_settings_probe(extra, "print('loaded')\n")
         self.assertNotEqual(result.returncode, 0)
