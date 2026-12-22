@@ -4,7 +4,7 @@ import foodKebab from '../assets/illustrations/food-kebab.svg'
 import foodPizza from '../assets/illustrations/food-pizza.svg'
 import foodStew from '../assets/illustrations/food-stew.svg'
 
-export const restaurantName = 'رستوران پارسیان'
+export const restaurantName = 'رستوران انارک'
 
 export const restaurantSlogan = 'طعم اصیل، میز روشن'
 
@@ -20,7 +20,7 @@ export const restaurantDescription =
 export const heroSlides = [
   {
     src: heroFeast,
-    alt: 'تصویرسازی سفره ایرانی رستوران پارسیان با برنج و کباب',
+    alt: 'تصویرسازی سفره ایرانی رستوران انارک با برنج و کباب',
   },
 ]
 

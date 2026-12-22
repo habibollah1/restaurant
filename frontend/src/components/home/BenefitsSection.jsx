@@ -163,7 +163,7 @@ function BenefitsSection({ meetFooter = false }) {
       <section
         ref={sectionRef}
         className={meetFooter ? 'benefits benefits--footer-curve' : 'benefits'}
-        aria-label="مزایای رستوران پارسیان"
+        aria-label="مزایای رستوران انارک"
         style={clipPath ? { clipPath: `path('${clipPath}')` } : undefined}
       >
         <LeafMark side="start" />

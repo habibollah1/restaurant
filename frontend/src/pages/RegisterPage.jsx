@@ -244,7 +244,7 @@ function RegisterPage() {
           <div className="register-page__welcome relative z-10 mt-32 max-w-lg -translate-y-14 translate-x-0 space-y-5 sm:translate-x-8 lg:mt-0 lg:mb-10 lg:translate-x-16">
             <h1 className="register-page__title text-3xl font-extrabold leading-snug sm:text-[2.15rem]">
               به خانواده بزرگ{' '}
-              <span className="text-accent">رستوران پارسیان</span> بپیوندید
+              <span className="text-accent">رستوران انارک</span> بپیوندید
             </h1>
             <p className="register-page__lead text-sm leading-7 text-sage/95 sm:text-base">
               تجربه‌ای فراموش‌نشدنی از طعم اصیل ایرانی
@@ -269,7 +269,7 @@ function RegisterPage() {
                   <GoldOrnament />
                 </div>
                 <h2 className="text-2xl font-extrabold text-forest">
-                  ثبت‌نام در رستوران پارسیان
+                  ثبت‌نام در رستوران انارک
                 </h2>
                 <p className="text-sm leading-7 text-muted">
                   برای تجربه بهتر، لطفاً اطلاعات خود را وارد کنید

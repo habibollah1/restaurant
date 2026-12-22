@@ -1,7 +1,7 @@
 /**
  * Circular chef-hat mark used in the header and footer.
  */
-function BrandLogo({ className = 'h-10 w-10', title = 'لوگوی رستوران پارسیان' }) {
+function BrandLogo({ className = 'h-10 w-10', title = 'لوگوی رستوران انارک' }) {
   return (
     <svg
       className={className}

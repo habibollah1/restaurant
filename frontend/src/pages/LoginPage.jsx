@@ -172,7 +172,7 @@ function LoginPage() {
 
           <div className="login-page__welcome">
             <h1 className="login-page__title">
-              به <span>رستوران پارسیان</span> خوش آمدید
+              به <span>رستوران انارک</span> خوش آمدید
             </h1>
             <p className="login-page__lead">
               لذت طعم‌های اصیل ایرانی در فضایی دلنشین

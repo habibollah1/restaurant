@@ -10,7 +10,7 @@ function HeroSection() {
           <PersepolisArt />
           <Leaf className="hero__leaf hero__leaf--copy" />
           <h1 id="hero-title" className="hero__title">
-            رستوران پارسیان
+            رستوران انارک
           </h1>
           <p className="hero__lead">تجربه‌ای متفاوت از طعم اصیل ایرانی</p>
           <p className="hero__desc">
