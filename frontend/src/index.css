@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Vazirmatn";
+  src:
+    url("/fonts/Vazirmatn[wght].woff2") format("woff2 supports variations"),
+    url("/fonts/Vazirmatn[wght].woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --color-primary: #1f4d3a;
   --color-primary-hover: #173c2d;
