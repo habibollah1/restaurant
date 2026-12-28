@@ -39,6 +39,13 @@ function formatApiError(error, fallback) {
  * Backend maps PaymentError subclasses to HTTP 400 with English detail.
  */
 function resolvePaymentStartError(error) {
+  if (error instanceof ApiError && error.status === 503) {
+    return {
+      kind: 'unavailable',
+      text: 'پرداخت آنلاین فعلاً در دسترس نیست. سفارش تا پرداخت موفق، پرداخت‌نشده باقی می‌ماند.',
+    }
+  }
+
   const detail = formatApiError(error, 'شروع پرداخت ناموفق بود.')
 
   if (/already been paid|successful payment already exists/i.test(detail)) {
@@ -100,6 +107,7 @@ function OrderDetailPage() {
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState('')
   const payingRef = useRef(false)
+  const [paymentUnavailable, setPaymentUnavailable] = useState(false)
   const [paymentStatus, setPaymentStatus] = useState(null)
 
   useEffect(() => {
@@ -121,6 +129,7 @@ function OrderDetailPage() {
       setCancelSuccess('')
       setRefreshWarning('')
       setPayError('')
+      setPaymentUnavailable(false)
       setPaymentStatus(null)
 
       try {
@@ -230,7 +239,8 @@ function OrderDetailPage() {
     order.status === ORDER_STATUS_UNPAID &&
     Number(order.total_price) > 0 &&
     !paying &&
-    !canceling
+    !canceling &&
+    !paymentUnavailable
 
   const handleStartPayment = async () => {
     if (
@@ -239,7 +249,8 @@ function OrderDetailPage() {
       payingRef.current ||
       cancelingRef.current ||
       order.status !== ORDER_STATUS_UNPAID ||
-      Number(order.total_price) <= 0
+      Number(order.total_price) <= 0 ||
+      paymentUnavailable
     ) {
       return
     }
@@ -282,6 +293,11 @@ function OrderDetailPage() {
       if (!stillCurrent()) return
       const resolved = resolvePaymentStartError(error)
       setPayError(resolved.text)
+
+      if (resolved.kind === 'unavailable') {
+        setPaymentUnavailable(true)
+        return
+      }
 
       if (
         resolved.kind === 'already_paid' ||
