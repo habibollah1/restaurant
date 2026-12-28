@@ -18,6 +18,9 @@ function resolveRequestError(error) {
     if (error.status === 429 || error.code === 'TOO_MANY_REQUESTS') {
       return 'تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.'
     }
+    if (error.status === 503) {
+      return 'بازیابی رمز عبور فعلاً به دلیل غیرفعال بودن سرویس ایمیل در دسترس نیست.'
+    }
   }
   return 'ارسال لینک بازیابی ناموفق بود. لطفاً دوباره تلاش کنید.'
 }
