@@ -23,6 +23,10 @@ class PaymentError(Exception):
     pass
 
 
+class OnlinePaymentDisabledError(PaymentError):
+    """Raised when online payment is disabled before any gateway call."""
+
+
 class OrderNotFoundError(PaymentError):
     pass
 
@@ -296,7 +300,15 @@ def _apply_verification_result(payment, verification, gateway_status):
     )
 
 
+def _require_online_payment_enabled():
+    if not settings.ONLINE_PAYMENT_ENABLED:
+        raise OnlinePaymentDisabledError(
+            "Online payment is temporarily unavailable."
+        )
+
+
 def _verify_with_gateway(payment, authority):
+    _require_online_payment_enabled()
     gateway = ZarinpalGateway()
 
     try:
@@ -354,6 +366,7 @@ def _settle_existing_pending_payment(payment):
 
 @transaction.atomic
 def start_payment(order_id, user):
+    _require_online_payment_enabled()
     try:
         order = (
             Order.objects
@@ -417,6 +430,7 @@ def start_payment(order_id, user):
 
 
 def _request_authority_for_payment(payment, callback_url):
+    _require_online_payment_enabled()
     gateway = ZarinpalGateway()
 
     try:
@@ -576,6 +590,22 @@ def resolve_stale_pending_for_expiry(order_id):
         if order.status != Order.STATUS_ORDER_UNPAID:
             return "ready"
 
+        # Disabled payment must not verify, settle, fail, or cancel an
+        # Authority that may already represent a real gateway session.
+        if not settings.ONLINE_PAYMENT_ENABLED:
+            pending_authority_exists = (
+                Payment.objects
+                .filter(
+                    order_id=order.pk,
+                    status=Payment.Status.PENDING,
+                )
+                .exclude(authority__isnull=True)
+                .exclude(authority="")
+                .exists()
+            )
+            if pending_authority_exists:
+                return "blocked"
+
         fail_authorityless_pending_payments(
             order.pk,
             reason="Expired before gateway authority was issued.",
@@ -618,6 +648,7 @@ def resolve_stale_pending_for_expiry(order_id):
 
 
 def initiate_payment(order_id, user, callback_url):
+    _require_online_payment_enabled()
     payment, created = start_payment(order_id, user)
 
     if not created:
@@ -652,6 +683,8 @@ def initiate_payment(order_id, user, callback_url):
 
 
 def process_callback(authority, gateway_status):
+    _require_online_payment_enabled()
+
     if not authority:
         raise PaymentError("Authority is required.")
 

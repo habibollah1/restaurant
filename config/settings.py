@@ -77,6 +77,10 @@ if DJANGO_ENV not in {"development", "production"}:
 if DJANGO_ENV == "production":
     DEBUG = False
 
+# Optional feature flags. Missing values keep the current fail-closed behavior.
+EMAIL_ENABLED = env_bool("DJANGO_EMAIL_ENABLED", True)
+ONLINE_PAYMENT_ENABLED = env_bool("DJANGO_ONLINE_PAYMENT_ENABLED", True)
+
 # Zarinpal payment gateway settings
 ZARINPAL_MERCHANT_ID = env_str("ZARINPAL_MERCHANT_ID", "")
 ZARINPAL_SANDBOX = env_bool("ZARINPAL_SANDBOX", True)
@@ -483,7 +487,14 @@ DJOSER = {
 
 # Development keeps console email so local work never depends on SMTP.
 # Production uses SMTP and is validated below when DEBUG is False.
-if DEBUG:
+# Dummy backend discards messages and does not write them to logs.
+if not EMAIL_ENABLED:
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+    DEFAULT_FROM_EMAIL = env_str(
+        "DJANGO_DEFAULT_FROM_EMAIL",
+        "webmaster@localhost" if DEBUG else "",
+    )
+elif DEBUG:
     EMAIL_BACKEND = env_str(
         "DJANGO_EMAIL_BACKEND",
         "django.core.mail.backends.console.EmailBackend",
@@ -619,7 +630,7 @@ def _validate_production_configuration():
         raise ImproperlyConfigured(
             "ZARINPAL_SANDBOX must be False when DEBUG is False."
         )
-    if not str(ZARINPAL_MERCHANT_ID).strip():
+    if ONLINE_PAYMENT_ENABLED and not str(ZARINPAL_MERCHANT_ID).strip():
         raise ImproperlyConfigured(
             "ZARINPAL_MERCHANT_ID must be set when DEBUG is False."
         )
@@ -690,25 +701,30 @@ def _validate_production_configuration():
                 "until a certificate is installed."
             )
 
-    if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    if EMAIL_ENABLED:
+        if EMAIL_USE_TLS and EMAIL_USE_SSL:
+            raise ImproperlyConfigured(
+                "DJANGO_EMAIL_USE_TLS and DJANGO_EMAIL_USE_SSL cannot both be True."
+            )
+        if EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+            raise ImproperlyConfigured(
+                "Production email must use the SMTP backend."
+            )
+        if not str(EMAIL_HOST).strip():
+            raise ImproperlyConfigured(
+                "DJANGO_EMAIL_HOST must be set when DEBUG is False."
+            )
+        if not str(DEFAULT_FROM_EMAIL).strip():
+            raise ImproperlyConfigured(
+                "DJANGO_DEFAULT_FROM_EMAIL must be set when DEBUG is False."
+            )
+        if not str(EMAIL_HOST_USER).strip() or not str(EMAIL_HOST_PASSWORD).strip():
+            raise ImproperlyConfigured(
+                "SMTP credentials must be set when DEBUG is False."
+            )
+    elif EMAIL_BACKEND != "django.core.mail.backends.dummy.EmailBackend":
         raise ImproperlyConfigured(
-            "DJANGO_EMAIL_USE_TLS and DJANGO_EMAIL_USE_SSL cannot both be True."
-        )
-    if EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
-        raise ImproperlyConfigured(
-            "Production email must use the SMTP backend."
-        )
-    if not str(EMAIL_HOST).strip():
-        raise ImproperlyConfigured(
-            "DJANGO_EMAIL_HOST must be set when DEBUG is False."
-        )
-    if not str(DEFAULT_FROM_EMAIL).strip():
-        raise ImproperlyConfigured(
-            "DJANGO_DEFAULT_FROM_EMAIL must be set when DEBUG is False."
-        )
-    if not str(EMAIL_HOST_USER).strip() or not str(EMAIL_HOST_PASSWORD).strip():
-        raise ImproperlyConfigured(
-            "SMTP credentials must be set when DEBUG is False."
+            "Disabled production email must use the dummy backend."
         )
 
 

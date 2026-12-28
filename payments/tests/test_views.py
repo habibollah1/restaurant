@@ -26,6 +26,7 @@ BACKEND = "http://localhost:8000"
     PUBLIC_BACKEND_URL=BACKEND,
 )
 class StartPaymentAPITests(SimpleTestCase):
+    databases = {"default"}
 
     def setUp(self):
         self.client = APIClient()
@@ -178,6 +179,7 @@ class StartPaymentAPITests(SimpleTestCase):
     PUBLIC_BACKEND_URL=BACKEND,
 )
 class PaymentCallbackAPITests(SimpleTestCase):
+    databases = {"default"}
 
     def setUp(self):
         self.client = APIClient()

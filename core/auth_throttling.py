@@ -1,7 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from djoser import utils as djoser_utils
 from djoser.views import UserViewSet
+from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from rest_framework_simplejwt.views import (
@@ -12,6 +15,8 @@ from rest_framework_simplejwt.views import (
 )
 
 from .jwt_security import blacklist_refresh_tokens_for_user
+
+ACCOUNT_RECOVERY_UNAVAILABLE = "Account recovery is temporarily unavailable."
 
 
 class ThrottledUserViewSet(UserViewSet):
@@ -43,6 +48,25 @@ class ThrottledUserViewSet(UserViewSet):
             throttles.append(ScopedRateThrottle())
 
         return throttles
+
+    @staticmethod
+    def _account_recovery_unavailable_response():
+        return Response(
+            {"detail": ACCOUNT_RECOVERY_UNAVAILABLE},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    @action(["post"], detail=False)
+    def reset_password(self, request, *args, **kwargs):
+        if not settings.EMAIL_ENABLED:
+            return self._account_recovery_unavailable_response()
+        return super().reset_password(request, *args, **kwargs)
+
+    @action(["post"], detail=False, url_path="reset_username")
+    def reset_username(self, request, *args, **kwargs):
+        if not settings.EMAIL_ENABLED:
+            return self._account_recovery_unavailable_response()
+        return super().reset_username(request, *args, **kwargs)
 
     @action(["post"], detail=False)
     def set_password(self, request, *args, **kwargs):

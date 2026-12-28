@@ -144,6 +144,91 @@ class ProductionSecuritySettingsTests(SimpleTestCase):
         self.assertIn("DJANGO_EMAIL_HOST", result.stderr)
         self.assertNotIn("super-secret-smtp-password", result.stderr)
 
+    def test_production_email_enabled_by_default_keeps_smtp_requirement(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_EMAIL_HOST"] = ""
+        result = _run_settings_probe(
+            extra,
+            "print('loaded')\n",
+            unset=("DJANGO_EMAIL_ENABLED",),
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_EMAIL_HOST", result.stderr)
+
+    def test_production_loads_without_smtp_when_email_is_disabled(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_EMAIL_ENABLED"] = "False"
+        extra.pop("DJANGO_EMAIL_HOST")
+        extra.pop("DJANGO_EMAIL_HOST_USER")
+        extra.pop("DJANGO_EMAIL_HOST_PASSWORD")
+        extra.pop("DJANGO_DEFAULT_FROM_EMAIL")
+        result = _run_settings_probe(
+            extra,
+            "print('EMAIL_ENABLED=' + str(settings.EMAIL_ENABLED))\n"
+            "print('EMAIL=' + settings.EMAIL_BACKEND)\n"
+            "print('DEBUG=' + str(settings.DEBUG))\n"
+            "print('NOSNIFF=' + str(settings.SECURE_CONTENT_TYPE_NOSNIFF))\n",
+            unset=(
+                "DJANGO_EMAIL_HOST",
+                "DJANGO_EMAIL_HOST_USER",
+                "DJANGO_EMAIL_HOST_PASSWORD",
+                "DJANGO_DEFAULT_FROM_EMAIL",
+            ),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("EMAIL_ENABLED=False", result.stdout)
+        self.assertIn(
+            "EMAIL=django.core.mail.backends.dummy.EmailBackend",
+            result.stdout,
+        )
+        self.assertIn("DEBUG=False", result.stdout)
+        self.assertIn("NOSNIFF=True", result.stdout)
+        self.assertNotIn("console.EmailBackend", result.stdout)
+
+    def test_production_disabled_email_still_rejects_weak_secret(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_EMAIL_ENABLED"] = "False"
+        extra["DJANGO_SECRET_KEY"] = "short-insecure-key"
+        result = _run_settings_probe(extra, "print('loaded')\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", result.stderr)
+
+    def test_production_payment_enabled_by_default_requires_merchant_id(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["ZARINPAL_MERCHANT_ID"] = ""
+        result = _run_settings_probe(
+            extra,
+            "print('loaded')\n",
+            unset=("DJANGO_ONLINE_PAYMENT_ENABLED",),
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ZARINPAL_MERCHANT_ID", result.stderr)
+
+    def test_production_loads_without_merchant_when_payment_is_disabled(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_ONLINE_PAYMENT_ENABLED"] = "False"
+        extra["ZARINPAL_MERCHANT_ID"] = ""
+        extra["ZARINPAL_SANDBOX"] = "false"
+        result = _run_settings_probe(
+            extra,
+            "print('PAY=' + str(settings.ONLINE_PAYMENT_ENABLED))\n"
+            "print('SANDBOX=' + str(settings.ZARINPAL_SANDBOX))\n"
+            "print('DEBUG=' + str(settings.DEBUG))\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PAY=False", result.stdout)
+        self.assertIn("SANDBOX=False", result.stdout)
+        self.assertIn("DEBUG=False", result.stdout)
+
+    def test_production_disabled_payment_still_rejects_sandbox(self):
+        extra = dict(PRODUCTION_PROBE_ENV)
+        extra["DJANGO_ONLINE_PAYMENT_ENABLED"] = "False"
+        extra["ZARINPAL_MERCHANT_ID"] = ""
+        extra["ZARINPAL_SANDBOX"] = "true"
+        result = _run_settings_probe(extra, "print('loaded')\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ZARINPAL_SANDBOX", result.stderr)
+
     def test_production_allows_http_cors_when_ssl_redirect_is_off(self):
         extra = dict(PRODUCTION_PROBE_ENV)
         extra["FRONTEND_BASE_URL"] = "http://parsian.example"

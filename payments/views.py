@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.http import HttpResponseRedirect
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -18,6 +19,7 @@ from .services import (
     initiate_payment,
     process_callback,
     PaymentError,
+    OnlinePaymentDisabledError,
     OrderNotFoundError,
     OrderAccessDeniedError,
     PaymentFinalizationError,
@@ -28,6 +30,8 @@ from .url_utils import (
     build_frontend_payment_redirect_url,
     build_zarinpal_callback_url,
 )
+
+ONLINE_PAYMENT_UNAVAILABLE = "Online payment is temporarily unavailable."
 
 
 def _payment_result_redirect(*, outcome, order_id=None, notice=None):
@@ -70,9 +74,19 @@ class StartPaymentView(APIView):
                 response=PaymentDetailErrorSerializer,
                 description="Order not found.",
             ),
+            503: OpenApiResponse(
+                response=PaymentDetailErrorSerializer,
+                description="Online payment is temporarily unavailable.",
+            ),
         },
     )
     def post(self, request):
+        if not settings.ONLINE_PAYMENT_ENABLED:
+            return Response(
+                {"detail": ONLINE_PAYMENT_UNAVAILABLE},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
         order_id = request.data.get("order_id")
 
         if order_id is None:
@@ -108,6 +122,12 @@ class StartPaymentView(APIView):
             return Response(
                 {"detail": str(exc)},
                 status=status.HTTP_403_FORBIDDEN,
+            )
+
+        except OnlinePaymentDisabledError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         except PaymentError as exc:
@@ -178,6 +198,9 @@ class PaymentCallbackView(APIView):
         if not authority or not gateway_status:
             return _payment_result_redirect(outcome="failed")
 
+        if not settings.ONLINE_PAYMENT_ENABLED:
+            return _payment_result_redirect(outcome="failed")
+
         try:
             result = process_callback(
                 authority=authority,
@@ -185,6 +208,9 @@ class PaymentCallbackView(APIView):
             )
 
         except PaymentNotFoundError:
+            return _payment_result_redirect(outcome="failed")
+
+        except OnlinePaymentDisabledError:
             return _payment_result_redirect(outcome="failed")
 
         except PaymentFinalizationError as exc:
