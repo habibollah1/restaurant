@@ -22,8 +22,8 @@ loaded by `config/settings.py`.
 | `DJANGO_ENV` | `development` | `production` |
 | `DJANGO_DEBUG` | `True` | forced `False` when `DJANGO_ENV=production` |
 | Database port | `127.0.0.1:3307` | unpublished |
-| Email | console backend by default | SMTP required |
-| Zarinpal | sandbox may stay `true` | `ZARINPAL_SANDBOX` must be explicitly `false` |
+| Email | console backend by default; `DJANGO_EMAIL_ENABLED` defaults to `True` | SMTP required when `DJANGO_EMAIL_ENABLED` is `True` (the default). Dummy backend when `False`. |
+| Zarinpal | sandbox may stay `true`; `DJANGO_ONLINE_PAYMENT_ENABLED` defaults to `True` | `ZARINPAL_SANDBOX` must be explicitly `false`. Merchant ID required when `DJANGO_ONLINE_PAYMENT_ENABLED` is `True` (the default). |
 | CORS / CSRF / callback URLs | localhost HTTP is allowed | Match TLS mode: HTTP origins while SSL redirect is off; HTTPS required after TLS is enabled |
 | Swagger `/api/docs/` and `/api/schema/` | public | staff only |
 | HTTPS redirect, Secure cookies, HSTS | off | off until certificates exist; then enable together |
@@ -99,28 +99,60 @@ Session cookies are HttpOnly. CSRF cookies are not HttpOnly. Both use
 ### SMTP
 
 Development uses the console email backend unless `DJANGO_EMAIL_BACKEND` is
-set. Production requires the SMTP backend and credentials.
+set. `DJANGO_EMAIL_ENABLED` defaults to `True` when omitted.
+
+When `DJANGO_EMAIL_ENABLED=True`, Production requires the SMTP backend and
+credentials.
+
+When `DJANGO_EMAIL_ENABLED=False`, real SMTP is not required. The backend uses
+Django's dummy email backend, which discards messages and does not write them
+to logs. `POST /auth/users/reset_password/` and
+`POST /auth/users/reset_username/` return a generic HTTP 503 response and do
+not reveal whether an account exists. Registration, login, and order creation
+do not depend on email being enabled.
+
+To re-enable email, set `DJANGO_EMAIL_ENABLED=True` and provide valid SMTP
+settings, then restart the services that load `.env`.
 
 | Variable | Role |
 | --- | --- |
-| `DJANGO_EMAIL_BACKEND` | Development default: console. Production default: SMTP. Production refuses any other backend. |
-| `DJANGO_EMAIL_HOST` | SMTP host. Required when debug is off. |
+| `DJANGO_EMAIL_ENABLED` | Default True. When False, outbound email is disabled and Production does not require SMTP credentials. |
+| `DJANGO_EMAIL_BACKEND` | Development default: console. Production default: SMTP when email is enabled. Production refuses any other backend while email is enabled. When email is disabled, Production requires the dummy backend. |
+| `DJANGO_EMAIL_HOST` | SMTP host. Required when debug is off and email is enabled. |
 | `DJANGO_EMAIL_PORT` | Default 587. |
-| `DJANGO_EMAIL_HOST_USER` | SMTP username. Required when debug is off. |
-| `DJANGO_EMAIL_HOST_PASSWORD` | SMTP password. Required when debug is off. Keep it only in private `.env`. |
+| `DJANGO_EMAIL_HOST_USER` | SMTP username. Required when debug is off and email is enabled. |
+| `DJANGO_EMAIL_HOST_PASSWORD` | SMTP password. Required when debug is off and email is enabled. Keep it only in private `.env`. |
 | `DJANGO_EMAIL_USE_TLS` | Default True. |
 | `DJANGO_EMAIL_USE_SSL` | Default False. TLS and SSL cannot both be True. |
 | `DJANGO_EMAIL_TIMEOUT` | Default 10 seconds. |
-| `DJANGO_DEFAULT_FROM_EMAIL` | From address. Development default `webmaster@localhost`. Required when debug is off. |
+| `DJANGO_DEFAULT_FROM_EMAIL` | From address. Development default `webmaster@localhost`. Required when debug is off and email is enabled. |
 
 Password reset does not reveal whether an email exists. If SMTP send fails,
 Production returns a generic server error and does not include mail details.
 
 ### Zarinpal
 
+`DJANGO_ONLINE_PAYMENT_ENABLED` defaults to `True` when omitted.
+
+When `DJANGO_ONLINE_PAYMENT_ENABLED=True`, Production requires a valid
+merchant ID.
+
+When `DJANGO_ONLINE_PAYMENT_ENABLED=False`, `POST /payments/start/` returns
+HTTP 503 and no new Payment is created. Order creation still works. A newly
+created order stays `UNPAID` until a later successful payment. The payment
+callback does not verify or settle a payment while online payment is disabled.
+
+`ZARINPAL_SANDBOX` must still be present and `false` in Production, including
+when online payment is disabled.
+
+To re-enable online payment, set `DJANGO_ONLINE_PAYMENT_ENABLED=True` and
+provide a valid `ZARINPAL_MERCHANT_ID`, then restart the services that load
+`.env`.
+
 | Variable | Role |
 | --- | --- |
-| `ZARINPAL_MERCHANT_ID` | Merchant identifier. May be empty in development. Required when debug is off. |
+| `DJANGO_ONLINE_PAYMENT_ENABLED` | Default True. When False, starting or verifying online payment is refused. |
+| `ZARINPAL_MERCHANT_ID` | Merchant identifier. May be empty in development. Required when debug is off and online payment is enabled. |
 | `ZARINPAL_SANDBOX` | Default True. Development may keep sandbox enabled. Production refuses to start unless this variable is present and False. |
 
 Sandbox talks to `sandbox.zarinpal.com`. Live mode talks to
@@ -128,6 +160,10 @@ Sandbox talks to `sandbox.zarinpal.com`. Live mode talks to
 row. Callback `Status` is only a hint; settlement happens after gateway verify.
 
 No real payment should be executed as part of documentation or local checks.
+
+Disabling email or online payment does not relax other Production fail-closed
+checks. `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, CSRF, CORS, HTTPS and
+proxy settings, and `ZARINPAL_SANDBOX=false` remain required.
 
 ### Throttling
 
@@ -159,9 +195,18 @@ The service runs `python manage.py expire_unpaid_orders` every
 `300` seconds. The command itself uses a MySQL advisory lock, so a second
 overlapping run is skipped instead of canceling the same orders twice.
 
-The job cancels only unpaid orders older than the TTL when no `pending` or
-successful payment exists. It does not guess gateway status and does not call
-Zarinpal.
+The job considers unpaid orders older than the TTL. Before canceling, it
+resolves pending payments. Authority-less pending rows can be marked failed.
+Pending rows that already have an Authority are verified with Zarinpal when
+online payment is enabled: a successful verify settles the order, a definitive
+failure is recorded, and an unknown outcome leaves the order unpaid and skips
+cancel.
+
+When `DJANGO_ONLINE_PAYMENT_ENABLED=False`, the job does not send a verify
+request to Zarinpal. An unpaid order with no Payment can still be canceled
+after the TTL. An existing pending Payment with an Authority is left pending,
+the order stays `UNPAID`, and cancel is skipped because the gateway outcome is
+unknown.
 
 Install and start with the rest of the Production stack:
 
@@ -190,9 +235,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec web python 
 
 1. Put Production values in the private `.env`. Do not commit that file.
    Required keys include `DJANGO_HEALTHCHECK_HOST`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
-   SMTP (`DJANGO_EMAIL_HOST`, user, password, `DJANGO_DEFAULT_FROM_EMAIL`),
-   live Zarinpal settings, and matching public URL/CORS origins. See the
-   checklist at the end of `.env.example`.
+   SMTP when `DJANGO_EMAIL_ENABLED` is `True` (`DJANGO_EMAIL_HOST`, user,
+   password, `DJANGO_DEFAULT_FROM_EMAIL`), live Zarinpal settings including
+   `ZARINPAL_SANDBOX=false` and a merchant ID when
+   `DJANGO_ONLINE_PAYMENT_ENABLED` is `True`, and matching public URL/CORS
+   origins. For a temporary initial deployment, email or online payment may be
+   disabled as described above. See the checklist at the end of `.env.example`.
 2. Confirm the MySQL named volume is the intended data volume. Compose creates
    it on first start when missing. Do not delete or recreate volumes as part of
    a normal start.

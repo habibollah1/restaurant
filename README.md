@@ -19,9 +19,11 @@ The user interface is Persian and uses a right-to-left layout.
 - Customer profile at `/customers/me/`
 - JWT authentication with token refresh, verify, and logout
 - User registration and password reset through Djoser
+- Optional email control through `DJANGO_EMAIL_ENABLED`
 - Request rate limiting
 - A management command that expires unpaid orders
 - Zarinpal payment request, callback, verification, and status handling
+- Optional online payment control through `DJANGO_ONLINE_PAYMENT_ENABLED`
 - OpenAPI schema and Swagger UI
 - Django administration panel
 
@@ -135,6 +137,8 @@ Keep `DJANGO_DATABASE_HOST=db` when the backend runs in development Compose.
 
 `ZARINPAL_MERCHANT_ID` is empty in the development section of `.env.example`. The payment gateway rejects a payment request when the merchant ID is not configured. Set a valid merchant ID before starting a Zarinpal payment.
 
+`DJANGO_EMAIL_ENABLED` and `DJANGO_ONLINE_PAYMENT_ENABLED` default to `True`. SMTP and live online payment can be left temporarily unavailable for an initial deployment by setting the matching flag to `False`. When email is disabled, starting recovery through `POST /auth/users/reset_password/` and `POST /auth/users/reset_username/` returns HTTP 503. Starting a Zarinpal payment requires online payment to be enabled. An unpaid order without a Payment may be expired and canceled by `expire_unpaid_orders` after the TTL. See `.env.example` and `docs/PRODUCTION.md`.
+
 Do not commit `.env`. Do not put real secrets in `.env.example` or in this README.
 
 The frontend can run with the default empty API base URL. In that mode, Vite proxies API requests to the local backend. If the API is hosted on another origin, copy `frontend/.env.example` and set `VITE_API_BASE_URL`.
@@ -192,7 +196,7 @@ Authentication uses Djoser and Simple JWT:
 - `POST /auth/jwt/refresh/` refreshes the access token
 - `POST /auth/jwt/verify/` verifies a token
 - `POST /auth/jwt/logout/` blacklists a refresh token
-- `POST /auth/users/reset_password/` starts password reset
+- `POST /auth/users/reset_password/` starts password reset when email is enabled
 - `POST /auth/users/reset_password_confirm/` confirms password reset
 
 Guest carts do not use JWT. Creating an anonymous cart returns a `guest_token`. Later guest cart requests must send that value in the `X-Cart-Token` header.
@@ -220,7 +224,7 @@ Coupon application is separate from coupon administration. A logged-in customer 
 | `/auth/users/` | Registration and account routes |
 | `/auth/jwt/create/` | Obtain JWT tokens |
 | `/auth/jwt/refresh/` | Refresh an access token |
-| `/payments/start/` | Start a Zarinpal payment for an order |
+| `/payments/start/` | Start a Zarinpal payment for an order when online payment is enabled |
 | `/payments/callback/` | Zarinpal callback |
 | `/payments/status/` | Payment status for an owned order |
 
@@ -237,9 +241,9 @@ The repository includes a Zarinpal integration with:
 - Callback handling and redirect to frontend result pages
 - Payment status lookup for the order owner
 
-Development settings may keep `ZARINPAL_SANDBOX=true`. Production settings require `ZARINPAL_SANDBOX` to be explicitly `false` and require a merchant ID.
+Development settings may keep `ZARINPAL_SANDBOX=true`. Production settings require `ZARINPAL_SANDBOX` to be explicitly `false`. A merchant ID is required when `DJANGO_ONLINE_PAYMENT_ENABLED` is `True`, which is the default.
 
-The payment flow is implemented in code. A successful live production transaction has not been independently verified in this repository documentation. Starting a payment also requires a configured `ZARINPAL_MERCHANT_ID`.
+The payment flow is implemented in code. A successful live production transaction has not been independently verified in this repository documentation. Starting a payment also requires online payment to be enabled and a configured `ZARINPAL_MERCHANT_ID`. Temporary disablement of SMTP or online payment is described in `.env.example` and `docs/PRODUCTION.md`.
 
 ## Testing
 
