@@ -38,7 +38,7 @@ function formatApiError(error, fallback) {
  * Classify POST /payments/start/ business errors from Backend detail text.
  * Backend maps PaymentError subclasses to HTTP 400 with English detail.
  */
-function resolvePaymentStartError(error) {
+export function resolvePaymentStartError(error) {
   if (error instanceof ApiError && error.status === 503) {
     return {
       kind: 'unavailable',

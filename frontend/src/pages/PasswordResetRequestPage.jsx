@@ -10,7 +10,7 @@ import { restaurantName } from '../data/homeSampleData'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function resolveRequestError(error) {
+export function resolveRequestError(error) {
   if (error instanceof ApiError) {
     if (error.code === 'NETWORK_ERROR' || error.status === 0) {
       return 'خطا در برقراری ارتباط با سرور. اتصال اینترنت را بررسی کنید.'
